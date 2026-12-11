@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths: ["site/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
-  workflow_call:          # 매일 자동 갱신(daily-update.yml)이 커밋한 뒤 부른다
+  workflow_call:          # 주간 자동 갱신(daily-update.yml)이 커밋한 뒤 부른다
 
 permissions:
   contents: read

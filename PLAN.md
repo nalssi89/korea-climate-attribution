@@ -180,9 +180,9 @@ ERA5와 KMA 관측으로 최근 한 달 북반구 전체의 기후인자를 찾�
 - **산출물**: `site/data/case/{case,maps,frames}.json`, `outputs/case_2026-12.json`, 그림 17~19, `reports/case_2026-12_winter_rain.html`.
 - 실행: `python -m src.episode --start 2026-12-01 --end 2026-12-10` (파이프라인 `python -m src.run`을 먼저 돌려 평년·지수가 있어야 한다).
 
-## 10단계: 매일 자동 갱신 (`src/daily.py`, `.github/workflows/daily-update.yml`)
+## 10단계: 주간 자동 갱신 (`src/daily.py`, `.github/workflows/daily-update.yml`)
 
-- 매일 ERA5 완결일을 확인해 새 날짜가 있을 때만 전체 파이프라인을 돌리고, `outputs/`와 `site/data/`를 커밋·배포한다.
+- 매주 월요일 ERA5 완결일을 확인해 새 날짜가 있을 때만 전체 파이프라인을 돌리고, `outputs/`와 `site/data/`를 커밋·배포한다.
 - 끝 날짜를 Google ARCO 완결일로 고정해 CDS 하루 단위 보충(대기열이 길다)은 쓰지 않는다. CDS 요청은 월평균 1건뿐이다.
 
 ## 한계
