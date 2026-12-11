@@ -5,8 +5,6 @@ name: 매일 자동 갱신 (ERA5 최신 완결일까지)
 # 키(CDSAPI_KEY, KMA_AUTHKEY)는 저장소 Secrets에서만 읽는다. 없으면 키가 필요한 경로(CDS 월평균 지면온도,
 # 기상청 ASOS)를 건너뛰고 익명 공개 자료만으로 돈다.
 on:
-  push:                      # 임시: 작업 브랜치 push로 한 번 테스트 (main에는 병합하지 않는다)
-    branches: [claude/kind-ptolemy-j9zapo]
   schedule:
     - cron: "23 21 * * *"     # 매일 06:23 KST
   workflow_dispatch:
@@ -75,7 +73,7 @@ jobs:
         env:
           CDSAPI_KEY: ${{ secrets.CDSAPI_KEY }}
           KMA_AUTHKEY: ${{ secrets.KMA_AUTHKEY }}
-        run: python -m src.daily ${{ (inputs.force || github.event_name == 'push') && '--force' || '' }}
+        run: python -m src.daily ${{ inputs.force && '--force' || '' }}
 
       - name: 자료 캐시 저장 (실패해도 받은 만큼은 남긴다)
         if: always()
