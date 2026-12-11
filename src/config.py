@@ -1,12 +1,13 @@
 """공통 설정: 경로, 기간, 격자, 영역 정의."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "data"            # 원자료 (git 제외)
+DATA = Path(os.environ.get("KCA_DATA_DIR") or ROOT / "data")   # 원자료 (git 제외). 자동 갱신(GitHub Actions)은 큰 임시 디스크로 옮긴다
 OUT = ROOT / "outputs"          # 지수 시계열 등 작은 산출물 (커밋)
 REPORTS = ROOT / "reports"      # 그림, 보고서 (커밋)
 

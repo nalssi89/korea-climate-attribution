@@ -1,0 +1,111 @@
+name: 매일 자동 갱신 (ERA5 최신 완결일까지)
+
+# 매일 Google ARCO-ERA5에 새로 완결된 날짜가 있으면 파이프라인 전체를 다시 돌리고,
+# 지수·사이트 자료(outputs/, site/data/)를 main에 커밋한 뒤 대시보드를 배포한다.
+# 키(CDSAPI_KEY, KMA_AUTHKEY)는 저장소 Secrets에서만 읽는다. 없으면 키가 필요한 경로(CDS 월평균 지면온도,
+# 기상청 ASOS)를 건너뛰고 익명 공개 자료만으로 돈다.
+on:
+  schedule:
+    - cron: "23 21 * * *"     # 매일 06:23 KST
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "새 날짜가 없어도 다시 계산"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: daily-update
+  cancel-in-progress: false
+
+env:
+  KCA_DATA_DIR: /mnt/kca-data          # 원자료(약 45 GB)는 러너의 큰 임시 디스크에 둔다
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    outputs:
+      updated: ${{ steps.run.outputs.updated }}
+      data_end: ${{ steps.run.outputs.data_end }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: 디스크 확보
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          sudo mkdir -p "$KCA_DATA_DIR" && sudo chown "$USER" "$KCA_DATA_DIR"
+          df -h / /mnt
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: 패키지 설치
+        run: pip install -r requirements.txt
+
+      # 바뀌지 않거나 하루씩만 늘어나는 자료(ARCO 일파일, 평년값, KMA, CDS 월평균 등)는 캐시로 이어받는다.
+      # WeatherBench2 과거 자료(약 19 GB)는 캐시 한도(10 GB)를 넘어 매번 새로 받는다.
+      - name: 자료 캐시 복원
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            /mnt/kca-data/arco
+            /mnt/kca-data/clim
+            /mnt/kca-data/kma
+            /mnt/kca-data/cds
+            /mnt/kca-data/static
+            /mnt/kca-data/noaa
+            /mnt/kca-data/derived
+          key: kca-data-${{ github.run_id }}
+          restore-keys: kca-data-
+
+      - name: 파이프라인 실행
+        id: run
+        env:
+          CDSAPI_KEY: ${{ secrets.CDSAPI_KEY }}
+          KMA_AUTHKEY: ${{ secrets.KMA_AUTHKEY }}
+        run: python -m src.daily ${{ inputs.force && '--force' || '' }}
+
+      - name: 자료 캐시 저장 (실패해도 받은 만큼은 남긴다)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /mnt/kca-data/arco
+            /mnt/kca-data/clim
+            /mnt/kca-data/kma
+            /mnt/kca-data/cds
+            /mnt/kca-data/static
+            /mnt/kca-data/noaa
+            /mnt/kca-data/derived
+          key: kca-data-${{ github.run_id }}
+
+      # 매일 바뀌는 텍스트 산출물만 커밋한다. 보고서 HTML과 그림(하루 수 MB의 이진 자료)은
+      # 저장소가 빠르게 커지지 않도록 자동 커밋에서 뺀다.
+      - name: 산출물 커밋
+        if: steps.run.outputs.updated == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add outputs site/data
+          if git diff --cached --quiet; then echo "바뀐 산출물 없음"; exit 0; fi
+          git commit -m "자동 갱신: 자료 끝 ${{ steps.run.outputs.data_end }}"
+          for i in 1 2 3 4; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep $((i * 15))
+          done
+          exit 1
+
+  deploy:
+    needs: update
+    if: needs.update.outputs.updated == 'true'
+    uses: ./.github/workflows/pages.yml
