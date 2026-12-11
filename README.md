@@ -55,3 +55,12 @@ python -m http.server -d site 8000
 ```
 
 `main`에 병합되면 GitHub Pages(https://nalssi89.github.io/korea-climate-attribution/)로 자동 배포된다.
+
+## 사례 진단: 2026년 12월 초 겨울장마·우박
+
+```bash
+python -m src.episode --start 2026-12-01 --end 2026-12-10
+```
+
+ERA5(공개된 날까지)와 ECMWF IFS 공개 분석장(그 뒤), 기상청 ASOS 일자료로 6시간 장과 관측을 묶어 진단하고,
+`site/case/`(대시보드)와 `site/case/3d/`(6시간 장으로 움직이는 3D 모식도)에 싣는다. 이미 받은 파일은 건너뛰며 `--skip-fetch`로 내려받기를 생략한다.

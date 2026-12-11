@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2026년 12월 초 겨울장마·우박 원인 진단</title>
+<meta name="description" content="2026년 12월 초 한반도의 이례적 겨울비와 12월 5~6일 우박을 ERA5·ECMWF IFS 분석장·기상청 ASOS로 진단하고 엘니뇨 등 기후인자의 기여를 객관적으로 평가">
+<link rel="stylesheet" href="../assets/style.css">
+<script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<style>
+  :root { --band-ifs: rgba(242, 166, 0, .14); --band-hail: rgba(200, 57, 58, .14); --ar: #00a07c; }
+  .chainflow { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; counter-reset: c; }
+  .link { position: relative; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--surface); }
+  .link::before { counter-increment: c; content: counter(c); position: absolute; top: 8px; right: 10px; font-size: .75rem; color: var(--ink-3); }
+  .link .t { font-weight: 700; font-size: .92rem; margin-bottom: 4px; padding-right: 14px; }
+  .link .v { font-size: .8rem; color: var(--ink-2); }
+  .link .ok { display: inline-block; font-size: .72rem; padding: 0 7px; border-radius: 999px; margin-top: 6px; }
+  .link.y .ok { background: color-mix(in srgb, var(--s3) 18%, transparent); color: var(--s3); }
+  .link.n .ok { background: var(--surface-2); color: var(--ink-3); }
+  .link.y { border-color: color-mix(in srgb, var(--s3) 45%, var(--line)); }
+  .hero { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px; align-items: stretch; }
+  .hero .card p { margin: .3em 0; }
+  .hero a.big { display: flex; flex-direction: column; justify-content: flex-end; min-height: 190px; border-radius: 12px; color: #fff; text-decoration: none;
+    padding: 16px; background: radial-gradient(120% 90% at 30% 20%, #1c4a6e 0%, #0b1a2c 55%, #05080f 100%); border: 1px solid #10324d; position: relative; overflow: hidden; }
+  .hero a.big b { font-size: 1.15rem; } .hero a.big span { font-size: .82rem; opacity: .8; }
+  .hero a.big svg { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .55; }
+  @media (max-width: 760px) { .hero { grid-template-columns: minmax(0, 1fr); } }
+  .maptabs { margin-bottom: 8px; }
+  .scatter svg { width: 100%; height: auto; display: block; }
+  .scatter text { fill: var(--ink-2); font-size: 11px; }
+  .lg { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; }
+  .lg i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  td.l { text-align: left; white-space: normal; }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <h1>2026년 12월 초 ‘겨울장마’와 우박 — 원인 진단</h1>
+  <span class="meta" id="meta">자료 불러오는 중…</span>
+  <a href="3d/"><button type="button">3D 모식도</button></a>
+  <a href="../"><button type="button">기후인자 대시보드</button></a>
+  <button type="button" id="themeBtn" aria-label="테마 바꾸기">테마: 시스템</button>
+</div></header>
+<main class="wrap">
+  <section class="hero" style="margin-top:16px">
+    <div class="card">
+      <h2 style="margin-bottom:6px">한 줄 결론</h2>
+      <div id="lead" class="small" style="font-size:.95rem;color:var(--ink)"></div>
+    </div>
+    <a class="big" href="3d/" aria-label="3D 모식도 열기">
+      <svg viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M-10 170 C80 150 120 110 190 95 S300 60 410 40" stroke="#3be0b0" stroke-width="18" fill="none" opacity=".35"/>
+        <path d="M-10 170 C80 150 120 110 190 95 S300 60 410 40" stroke="#3be0b0" stroke-width="3" fill="none" stroke-dasharray="6 10"/>
+        <circle cx="250" cy="140" r="38" fill="none" stroke="#ff8a6b" stroke-width="2" opacity=".7"/><text x="242" y="146" fill="#ff8a6b" font-size="18" font-weight="700">H</text>
+      </svg>
+      <b>3D 모식도 열기 ↗</b><span>6시간 ERA5·IFS 장으로 움직이는 대기의 강, 비구름, 우박 뇌우</span>
+    </a>
+  </section>
+
+  <section>
+    <h2>요약 <span class="small">(문장과 판정은 모두 수치에서 규칙으로 만든다)</span></h2>
+    <div class="tiles" id="tiles"></div>
+  </section>
+
+  <section>
+    <h2>원인 사슬 점검</h2>
+    <div class="chainflow" id="chain"></div>
+    <p class="small">각 고리는 미리 정한 수치 기준(MJO는 평균 진폭 ≥ 1이고 기대 강수가 양일 때, 예: Niño3.4 ≥ +1.0℃, 과거 상관 |r| ≥ 0.29(n≈47, 5%), IVT ≥ 250 kg m⁻¹s⁻¹, 강수 평년의 200% 이상, MUCAPE ≥ 1000 J/kg)을 넘을 때만 ‘확인’으로 표시한다.</p>
+  </section>
+
+  <section>
+    <h2>관측: 얼마나 이례적이었나</h2>
+    <div class="grid2">
+      <div class="card"><div class="chart" id="dailyChart"></div><p class="small">막대: 전국(ASOS 62개 지점) 일강수량, 점선: 평년(1991~2020), 빨간 선: 일평균기온 편차. ▲: 보도된 우박 날짜.</p></div>
+      <div class="card"><div class="chart" id="yearChart"></div><p class="small" id="yearNote"></p></div>
+    </div>
+    <div class="card" style="margin-top:12px"><ul class="sent" id="sObs"></ul></div>
+  </section>
+
+  <section>
+    <h2>6시간 흐름: 수증기·기압계·상층</h2>
+    <div class="grid2">
+      <div class="card"><div class="chart" id="ivtChart"></div></div>
+      <div class="card"><div class="chart" id="circChart"></div></div>
+      <div class="card"><div class="chart" id="upChart"></div></div>
+      <div class="card"><div class="chart" id="tpChart"></div></div>
+    </div>
+    <p class="small">노란 띠: ERA5가 아직 없어 ECMWF IFS 공개 분석장(0시간 예보)을 쓴 구간. 빨간 띠: 우박 보고 시각. 한반도 상자 33~38.5°N, 124.5~130°E.</p>
+    <div class="card" style="margin-top:12px"><ul class="sent" id="sMoist"></ul><ul class="sent" id="sCirc" style="margin-top:6px"></ul></div>
+  </section>
+
+  <section>
+    <h2>기간 평균 지도</h2>
+    <div class="tabs maptabs" id="mapTabs"></div>
+    <div class="grid2">
+      <div class="card mapbox"><canvas id="map" aria-label="동아시아 편차 지도"></canvas><div class="tip" id="mapTip"></div>
+        <div class="legend" id="mapLegend"></div><p class="small" id="mapNote"></p></div>
+      <div class="card mapbox"><canvas id="map2" aria-label="비교 지도"></canvas><div class="tip" id="mapTip2"></div>
+        <div class="legend" id="mapLegend2"></div><p class="small" id="mapNote2"></p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>기후인자 영향 종합: 무엇이 얼마나 비를 늘렸나</h2>
+    <div class="grid2">
+      <div class="card"><div class="chart" id="synChart"></div><p class="small" id="synNote"></p></div>
+      <div class="card"><h3 style="margin-top:0">엘니뇨 → 필리핀해 고기압 → 강수 경로</h3><div class="tw" id="pathTable"></div><p class="small" id="pathNote"></p></div>
+    </div>
+    <div class="grid2" style="margin-top:14px">
+      <div class="card"><div class="chart" id="mjoChart"></div><p class="small" id="mjoNote"></p></div>
+      <div class="card"><h3 style="margin-top:0">MJO 위상·진폭 (실시간 OMI)</h3><div id="mjoDays" class="tw"></div><p class="small">위상 정의는 RMM과 같다(위상 2~3: 인도양, 4~5: 해양대륙, 6~7: 서태평양, 8·1: 서반구·아프리카 쪽 대류). 진폭 1 미만은 약한 MJO.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>기후인자: 11월 인자 회귀와 엘니뇨 해 비교</h2>
+    <div class="grid2">
+      <div class="card"><div class="chart" id="facChart"></div><p class="small" id="facNote"></p></div>
+      <div class="card scatter"><div id="scatter"></div><p class="small" id="scNote"></p></div>
+    </div>
+    <div class="card" style="margin-top:12px"><ul class="sent" id="sFac"></ul></div>
+  </section>
+
+  <section>
+    <h2>우박 환경 (12월 5~6일)</h2>
+    <div class="card"><div class="tw" id="hailTable"></div>
+      <p class="small">6시간 분석장에서 보고 시각에 가장 가까운 시각. MUCAPE·TT 지수·6시간 강수는 상자 안 최대, 나머지는 상자 평균. σ는 WeatherBench2 ERA5 1991~2020 같은 날짜(±7일) 기준. 0℃ 고도는 해발. 우박 크기는 보도·제보(근사)이며 관측이 아니다.</p></div>
+    <div class="card" style="margin-top:12px"><ul class="sent" id="sHail"></ul></div>
+  </section>
+
+  <section>
+    <h2>방법과 한계</h2>
+    <div class="grid2">
+      <div class="card">
+        <h3 style="margin-top:0">자료</h3>
+        <ul class="sent small" id="srcList"></ul>
+        <h3>ERA5와 IFS 분석장 비교 (겹치는 날, 영역 전체)</h3>
+        <div class="tw" id="valTable"></div>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">한계</h3>
+        <ul class="sent small">
+          <li>ERA5가 공개되지 않은 날은 ECMWF IFS 공개 분석장(0.25°, 0시간 예보, 강수는 앞 예보의 +6시간 누적)을 썼다. CAPE는 ERA5(지상 기준 CAPE)와 IFS(최대 불안정 MUCAPE) 정의가 달라 값의 크기를 서로 비교하지 않는다.</li>
+          <li>편차는 파이프라인 평년(ERA5 1.5° 일평균, 1991~2020)과 비교한다. 6시간 값을 일평균 평년과 비교하므로 일변화가 큰 지상 기온은 해석에 주의한다.</li>
+          <li>기후인자 회귀는 해마다 같은 날짜 창 하나(1979~2025, 47개)를 표본으로 한다. 열흘 강수는 날씨 변동(우연)이 커서 설명력이 낮고, 기여도는 5~95% 범위로 읽는다. 상관과 회귀는 인과를 증명하지 않는다.</li>
+          <li>MJO는 실시간 OMI(1991년~)로 넣었지만 표본이 작고 이번 기간 진폭이 약했다. 국지 지형 효과, 해양 열량, 인위적 온난화의 정량 귀속(모형 실험)은 넣지 못했다. 추세 인자는 선형 추세일 뿐 온난화 귀속이 아니다.</li>
+          <li>우박 지점·크기는 공개 보도·제보를 모은 근사값이다.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+<footer><div class="wrap"><span id="gen"></span> · <a href="https://github.com/nalssi89/korea-climate-attribution/blob/main/reports/case_2026-12_winter_rain.html">사례 보고서</a> · <a href="https://github.com/nalssi89/korea-climate-attribution/tree/main/src/episode">분석 코드</a></div></footer>
+<script src="../assets/viz.js"></script>
+<script src="case.js"></script>
+</body>
+</html>
