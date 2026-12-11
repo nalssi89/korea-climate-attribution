@@ -14,7 +14,7 @@ import numpy as np
 import xarray as xr
 
 from .. import config as C
-from ..common import atomic_to_netcdf, get_logger, has_key
+from ..common import atomic_to_netcdf, get_logger, has_key, key
 from . import cds_jobs
 
 log = get_logger("fetch.cds_monthly")
@@ -105,7 +105,7 @@ def run(today: dt.date | None = None, wait: bool = True) -> str:
             LOCK.unlink(missing_ok=True)
         return _finish(tmp)
     import cdsapi
-    cl = cdsapi.Client(url="https://cds.climate.copernicus.eu/api", key=os.environ["CDSAPI_KEY"], quiet=True, progress=False)
+    cl = cdsapi.Client(url="https://cds.climate.copernicus.eu/api", key=key("CDSAPI_KEY"), quiet=True, progress=False)
     LOCK.write_text(str(os.getpid()))
     log.info("CDS 요청 1건: %s %s, %d~%d년 월평균, 북반구 1.5°", DATASET, list(VARS), C.START_YEAR, today.year)
     try:

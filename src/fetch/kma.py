@@ -76,7 +76,7 @@ def _get(params: dict, tries: int = 5) -> requests.Response:
     last = None
     for k in range(tries):
         try:
-            r = requests.get(URL, timeout=300, params=params | {"authKey": os.environ[key_name()]})
+            r = requests.get(URL, timeout=300, params=params | {"authKey": os.environ[key_name()].strip()})
             r.raise_for_status()
             return r
         except requests.RequestException as e:

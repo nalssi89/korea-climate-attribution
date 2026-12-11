@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import time
 
-from ..common import get_logger
+from ..common import get_logger, key
 
 log = get_logger("fetch.cds_jobs")
 API = "https://cds.climate.copernicus.eu/api/retrieve/v1"
@@ -18,7 +18,7 @@ LIVE = ("accepted", "running")
 
 def _get(path: str, **kw):
     import requests
-    r = requests.get(f"{API}/{path}", headers={"PRIVATE-TOKEN": os.environ["CDSAPI_KEY"]}, timeout=60, **kw)
+    r = requests.get(f"{API}/{path}", headers={"PRIVATE-TOKEN": key("CDSAPI_KEY")}, timeout=60, **kw)
     r.raise_for_status()
     return r.json()
 

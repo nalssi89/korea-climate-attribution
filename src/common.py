@@ -24,7 +24,12 @@ def get_logger(name: str) -> logging.Logger:
 
 def has_key(name: str) -> bool:
     """환경변수 존재 여부만 본다. 값은 어디에도 출력하지 않는다."""
-    return bool(os.environ.get(name))
+    return bool(os.environ.get(name, "").strip())
+
+
+def key(name: str) -> str:
+    """키 값. 저장소 Secrets 등에 붙여 넣을 때 섞인 앞뒤 공백·줄바꿈을 없앤다(헤더에 들어가면 InvalidHeader가 난다)."""
+    return os.environ[name].strip()
 
 
 _NC_LOCK = threading.Lock()

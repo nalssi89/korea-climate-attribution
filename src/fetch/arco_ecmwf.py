@@ -16,7 +16,7 @@ import numpy as np
 import xarray as xr
 
 from .. import config as C
-from ..common import atomic_to_netcdf, get_logger, has_key
+from ..common import atomic_to_netcdf, get_logger, has_key, key
 from . import arco_raw as A
 from . import cds_jobs
 
@@ -36,7 +36,7 @@ def _open(kind: str) -> xr.Dataset:
     from obstore.store import HTTPStore
     from zarr.storage import ObjectStore
     http = HTTPStore(STORES[kind], client_options={
-        "default_headers": {"Authorization": f"Bearer {os.environ['CDSAPI_KEY']}"}, "timeout": "300s"})
+        "default_headers": {"Authorization": f"Bearer {key('CDSAPI_KEY')}"}, "timeout": "300s"})
     ds = xr.open_zarr(ObjectStore(http, read_only=True), consolidated=True, chunks=None)   # 반드시 chunks=None
     ren = {a: b for a, b in (("valid_time", "time"), ("pressureLevel", "level"), ("pressure_level", "level"),
                              ("isobaricInhPa", "level"), ("lat", "latitude"), ("lon", "longitude"))
@@ -175,7 +175,7 @@ def _cds_item(it, date: dt.date) -> np.ndarray | None:
             log.info("%s %s: 이미 넣은 CDS 작업을 이어받는다 (새 요청을 넣지 않음)", date, it.key)
             cds_jobs.wait(jid, tmp)
         else:
-            cl = cdsapi.Client(url="https://cds.climate.copernicus.eu/api", key=os.environ["CDSAPI_KEY"], quiet=True, progress=False)
+            cl = cdsapi.Client(url="https://cds.climate.copernicus.eu/api", key=key("CDSAPI_KEY"), quiet=True, progress=False)
             cl.retrieve(name, req, str(tmp))
         tmp.rename(out)
     ds = xr.open_dataset(out)
