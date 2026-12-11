@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths: ["site/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
+  workflow_call:          # 매일 자동 갱신(daily-update.yml)이 커밋한 뒤 부른다
 
 permissions:
   contents: read
@@ -23,6 +24,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main         # 자동 갱신에서 불렸을 때도 방금 커밋한 main을 배포한다
       - name: Fallback page while the dashboard is not built yet
         run: |
           mkdir -p site
