@@ -48,7 +48,7 @@ python -m src.run --skip-fetch       # 받아 둔 자료로 계산과 보고서�
 
 ## 주간 자동 갱신 (GitHub Actions)
 
-`.github/workflows/daily-update.yml`이 매주 월요일 07:30(KST)에 한 번 돈다.
+`.github/workflows/daily-update.yml`이 매주 월요일 06:30(KST)에 한 번 돈다.
 
 1. Google ARCO-ERA5에서 모든 항목이 올라온 가장 최근 날짜(완결일)를 찾는다. 대시보드 자료 끝 날짜와 같으면 바로 끝낸다.
 2. `python -m src.daily`가 자료 수집·병합과 전체 분석을 그 완결일까지 다시 돌린다.

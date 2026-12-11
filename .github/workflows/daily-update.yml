@@ -6,7 +6,7 @@ name: 주간 자동 갱신 (ERA5 최신 완결일까지)
 # 기상청 ASOS)를 건너뛰고 익명 공개 자료만으로 돈다.
 on:
   schedule:
-    - cron: "30 22 * * 0"     # 매주 월요일 07:30 KST (일요일 22:30 UTC)
+    - cron: "30 21 * * 0"     # 매주 월요일 06:30 KST (일요일 21:30 UTC)
   workflow_dispatch:
     inputs:
       force:
