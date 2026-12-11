@@ -46,23 +46,23 @@ python -m src.run --skip-fetch       # 받아 둔 자료로 계산과 보고서�
   끝 시각도 Google 원시 자료보다 이르다. 그래서 하루 파일 보충은 건너뛰고, 겹치는 날로 교차 검증만 한다.
 - KMA ASOS(`KMA_API_KEY`, 없으면 `KMA_AUTHKEY`): 연 단위로 받아 ERA5 한반도 값과 비교한다. 사이트에는 전국 평균 편차만 싣는다.
 
-## 매일 자동 갱신 (GitHub Actions)
+## 주간 자동 갱신 (GitHub Actions)
 
-`.github/workflows/daily-update.yml`이 매일 06:23(KST)에 돈다.
+`.github/workflows/daily-update.yml`이 매주 월요일 07:30(KST)에 한 번 돈다.
 
 1. Google ARCO-ERA5에서 모든 항목이 올라온 가장 최근 날짜(완결일)를 찾는다. 대시보드 자료 끝 날짜와 같으면 바로 끝낸다.
 2. `python -m src.daily`가 자료 수집·병합과 전체 분석을 그 완결일까지 다시 돌린다.
    ERA5는 약 6일 늦게 공개되므로 대시보드는 늘 "오늘 − 6일" 안팎까지 보여 준다.
 3. 바뀐 `outputs/`와 `site/data/`를 main에 커밋하고 대시보드를 배포한다.
-   보고서 HTML과 그림은 하루 수 MB씩 저장소를 키우므로 자동 커밋에서 뺀다.
+   보고서 HTML과 그림은 실행마다 수 MB씩 저장소를 키우므로 자동 커밋에서 뺀다.
 
-- 러너는 매번 새로 뜬다. WeatherBench2 과거 자료(약 19 GB)는 매일 다시 받는다.
-  ARCO 일파일, 평년값, KMA, CDS 월평균처럼 바뀌지 않거나 하루씩만 늘어나는 자료는 Actions 캐시로 이어받는다.
+- 러너는 매번 새로 뜬다. WeatherBench2 과거 자료(약 19 GB)는 실행마다 다시 받는다.
+  ARCO 일파일, 평년값, KMA, CDS 월평균처럼 바뀌지 않거나 날짜가 늘어나기만 하는 자료는 Actions 캐시로 이어받는다.
   첫 실행은 모든 자료를 받아야 해서 2~3시간, 그 뒤로는 1~2시간 걸린다.
 - 원자료는 러너의 큰 임시 디스크(`/mnt/kca-data`)에 둔다. 경로는 환경변수 `KCA_DATA_DIR`로 바꾼다.
 - 키는 저장소 Settings → Secrets and variables → Actions에 `CDSAPI_KEY`, `KMA_AUTHKEY`로 넣는다.
   없으면 CDS 월평균 지면온도와 기상청 ASOS 갱신만 건너뛰고, 나머지는 익명 공개 자료로 돈다.
-- 손으로 돌리기: Actions 탭 → "매일 자동 갱신" → Run workflow. 새 날짜가 없어도 다시 계산하려면 force에 체크한다.
+- 손으로 돌리기: Actions 탭 → "주간 자동 갱신" → Run workflow. 새 날짜가 없어도 다시 계산하려면 force에 체크한다.
 
 ## 대시보드와 모식도
 
