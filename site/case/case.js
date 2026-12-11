@@ -42,6 +42,7 @@ function lead() {
     (mj ? `; MJO는 평균 진폭 ${f(mj.window_mean_amp, 2)}로 ${mj.window_mean_amp >= 1 ? "활발했고" : "약해"} 기대 몫 ${sg(mj.expected_rn)} mm` : "") +
     `. 11월 인자 회귀의 교차검증 R²는 ${f(rr.r2_cv, 2)}` + (rr.r2_cv < 0.3 ? "로 낮다: 느린 기후인자는 비가 오기 쉬운 배경을 만들 뿐이다." : ".") +
     (c.upper ? ` 극단을 만든 한반도·일본 상층 기압능은 ${c.upper.ridge.n}개 해 중 ${c.upper.ridge.rank}위(${sg(c.upper.ridge.sigma)}σ)였지만, 과거 이 기압능과 11월 Niño3.4의 상관은 r = ${sg(c.upper.ridge.r_nino, 2)}${Math.abs(c.upper.ridge.r_nino) < 0.29 ? "로 유의하지 않아 엘니뇨만으로는 설명되지 않는다(대기 내부 변동의 몫이 크다)" : "로 유의하다"}.</p>` : "</p>"));
+  if (S.r) parts.push(`<p>12월 6일 제주 우박: 이중편파 레이더의 지상우박 셀이 12:50~13:40 고산→성산으로 시속 약 ${S.r.steering ? S.r.steering.cell_kmh : "–"} km로 지나가며 남부 육지 약 <b>${f(S.r.estimate.central)} km²</b>(범위 ${f(S.r.estimate.low)}~${f(S.r.estimate.high)} km², 본섬의 ${f(S.r.estimate.frac_island)}%)를 쓸고 갔다.</p>`);
   $("lead").innerHTML = parts.join("");
 }
 function tiles() {
@@ -353,12 +354,65 @@ function tables() {
   ].map((x) => `<li>${x}</li>`).join("");
 }
 
-function drawAll() { tiles(); lead(); dailyChart(); yearChart(); seriesCharts(); drawMaps(); synthesis(); factors(); tables(); }
+// ---------------------------------------------------------------- 레이더 우박 띠 (제주, 12.6)
+function radar() {
+  const r = S.r;
+  if (!r) { $("radarHead").style.display = "none"; return; }
+  const e = r.estimate, L = r.levels, tr = r.track;
+  const T = [
+    ["지상우박 띠 (제주 육지)", `${f(e.central)} km²`, `본섬의 ${f(e.frac_island)}% · 폭 약 ${f(e.width_km)} km`, "neg"],
+    ["범위", `${f(e.low)}~${f(e.high)} km²`, "하한: 10분 화면만 · 상한: 우박위험 포함", ""],
+    ["우박가능 띠 (육지)", `${f(e.possible)} km²`, "넓은 범위의 가능 영역", ""],
+    ["셀 이동", r.steering ? `${r.steering.cell_kmh} km/h` : "–", r.steering ? `동북동 ${r.steering.cell_to}° · ${r.swath_len_km} km` : "", ""],
+    ["보도 지점 검증", `${r.reports.filter((x) => x.d_ground <= 3).length} / ${r.reports.length}곳`, `지상우박 띠 3 km 안 (띠 안 ${r.reports.filter((x) => x.d_ground === 0).length}곳)`, "pos"],
+  ];
+  $("radarTiles").innerHTML = T.map(([k, v, n, cl]) => `<div class="tile"><div class="k">${k}</div><div class="v ${cl}">${v}</div><div class="n">${n}</div></div>`).join("");
+  // 지도 (등장방형, cos 위도 보정)
+  const box = [33.05, 33.62, 126.05, 127.15], el = $("radarMap"), Wd = el.clientWidth || 600, Ht = Math.round(Wd / 1.55);
+  const kx = Math.cos(33.33 * Math.PI / 180), sx = Wd / ((box[3] - box[2]) * kx), sy = Ht / (box[1] - box[0]), sc = Math.min(sx, sy);
+  const X = (lo) => (lo - box[2]) * kx * sc, Y = (la) => (box[1] - la) * sc;
+  const path = (polys) => polys.map((pl) => "M" + pl.map(([lo, la]) => `${X(lo).toFixed(1)},${Y(la).toFixed(1)}`).join("L") + "Z").join("");
+  const dark = V.isDark(), ink = dark ? "#ddd" : "#333";
+  let svg = `<svg viewBox="0 0 ${Wd} ${Ht}" width="100%" role="img" aria-label="제주 레이더 우박 띠 지도">`;
+  svg += `<rect width="${Wd}" height="${Ht}" fill="${dark ? "#14202b" : "#e8f1f6"}"/>`;
+  svg += `<path d="${path(r.polys.island)}" fill="${dark ? "#2c3a2c" : "#f3f1e7"}" stroke="${ink}" stroke-width="1"/>`;
+  svg += `<path d="${path(r.polys.possible)}" fill="rgba(255,120,40,.35)" stroke="none"/>`;
+  svg += `<path d="${path(r.polys.risk)}" fill="rgba(140,40,150,.55)" stroke="none"/>`;
+  svg += `<path d="${path(r.polys.ground)}" fill="rgba(90,40,20,.75)" stroke="none"/>`;
+  svg += `<path d="${path(r.polys.island)}" fill="none" stroke="${dark ? "#000" : "#fff"}" stroke-width="3"/><path d="${path(r.polys.island)}" fill="none" stroke="${ink}" stroke-width="1.2"/>`;   // 해안선을 띠 위에 다시
+  for (const [n, la, lo] of [["제주시", 33.50, 126.53], ["서귀포", 33.25, 126.56], ["고산", 33.29, 126.16], ["성산", 33.39, 126.88], ["한라산", 33.36, 126.53]])
+    svg += `<text x="${X(lo)}" y="${Y(la)}" font-size="11" text-anchor="middle" fill="${ink}" stroke="${dark ? "#000" : "#fff"}" stroke-width="3" paint-order="stroke">${n}</text>`;
+  for (const [t, ps] of Object.entries(r.polys.ground_frames)) {
+    if (!ps.length) continue;
+    svg += `<path d="${path(ps)}" fill="none" stroke="${dark ? "#fff" : "#111"}" stroke-width="1" stroke-dasharray="3 2"/>`;
+  }
+  svg += `<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10Z" fill="${dark ? "#ffd24a" : "#1a4fa0"}"/></marker></defs>`;
+  svg += `<polyline points="${tr.map((p) => `${X(p.lon).toFixed(1)},${Y(p.lat).toFixed(1)}`).join(" ")}" fill="none" stroke="${dark ? "#ffd24a" : "#1a4fa0"}" stroke-width="2" marker-end="url(#ah)"/>`;
+  for (const p of tr) svg += `<circle cx="${X(p.lon)}" cy="${Y(p.lat)}" r="3" fill="${dark ? "#ffd24a" : "#1a4fa0"}"/><text x="${X(p.lon)}" y="${Y(p.lat) - 7}" font-size="11" text-anchor="middle" fill="${ink}">${p.kst.slice(11)}</text>`;
+  for (const h of S.c.hail_reports.filter((h) => h.lat < 34)) svg += `<circle cx="${X(h.lon)}" cy="${Y(h.lat)}" r="${1.5 + h.cm * 0.8}" fill="rgba(230,40,40,.85)" stroke="#fff" stroke-width=".8"><title>${h.name} · 약 ${h.cm} cm · ${h.kst} KST</title></circle>`;
+  svg += "</svg>";
+  el.innerHTML = svg;
+  // 화면별 표
+  $("radarTable").innerHTML = `<table><tr><th>시각(KST)</th><th>지상우박</th><th>우박위험 이상</th><th>우박가능 이상</th><th>셀 이동 km/h (방향)</th></tr>` +
+    r.times.map((t, i) => {
+      const p = tr.find((x) => x.kst === t);
+      return `<tr><td>${t.slice(11)}</td><td>${f(L.ground.per_frame_land[i], 1)}</td><td>${f(L.risk.per_frame_land[i], 1)}</td><td>${f(L.possible.per_frame_land[i], 1)}</td>` +
+        `<td>${p && p.speed_kmh ? `${p.speed_kmh} (${p.heading}°)` : "–"}</td></tr>`;
+    }).join("") + `<tr><td><b>띠(보간)</b></td><td><b>${f(L.ground.swath_land)}</b></td><td>${f(L.risk.swath_land)}</td><td>${f(L.possible.swath_land)}</td><td>화면만 합치면 ${f(L.ground.snapshot_land)} km²</td></tr></table>` +
+    `<p class="small">면적 단위 km², 제주 본섬 육지 안만 셌다. 표의 시각별 값은 그 순간의 면적이다.</p>`;
+  $("sRadar").innerHTML = r.sentences.map((x) => `<li>${x}</li>`).join("");
+  $("radarNote").innerHTML = `자료: ${r.source}. 화면의 관측 지점 ${r.georef.n_points}곳으로 지도를 맞췄다(${r.georef.projection}, 잔차 RMSE ${r.georef.rmse_km} km, 화소 ${r.georef.km_per_px} km). ` +
+    `제주 본섬 면적은 ${f(r.island_area_km2)} km²로 재현됐다(참고 ${f(r.island_area_ref_km2)} km²). 10분 사이 셀이 약 15 km씩 움직여 화면 사이를 평행 이동으로 보간했다(셀 모양이 그 사이에 바뀐 것은 반영하지 못한다). 1~2화소(1 km² 미만)짜리 작은 지상우박은 해안선·글자와 구분하려고 지웠다. 한라산 부근은 산에 의한 전파 차폐로 레이더 탐지가 불완전할 수 있다. ` +
+    `12월 5일 20~21시 남부지방 화면에서는 지상우박(검정) 영역이 거의 보이지 않고 전남 서부~광주·전북 남부에 우박가능 셀이 서남서→동북동으로 지나갔다(면적은 계산하지 않음).`;
+}
+
+function drawAll() { tiles(); lead(); dailyChart(); yearChart(); seriesCharts(); drawMaps(); synthesis(); factors(); tables(); radar(); }
 (async () => {
   try {
-    [S.c, S.m, S.coast] = await Promise.all([getJSON("../data/case/case.json"), getJSON("../data/case/maps.json"), getJSON("../data/coast.json")]);
+    [S.c, S.m, S.coast, S.r] = await Promise.all([getJSON("../data/case/case.json"), getJSON("../data/case/maps.json"), getJSON("../data/coast.json"),
+      getJSON("../data/case/radar_hail.json").catch(() => null)]);
     for (const [k, g] of Object.entries(S.m)) S.G[k] = V.decode(g);
     drawAll();
-    let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(drawMaps, 200); });
+    let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { drawMaps(); radar(); }, 200); });
   } catch (e) { console.error(e); $("meta").textContent = "자료를 불러오지 못했습니다: " + e.message; }
 })();
