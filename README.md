@@ -82,3 +82,13 @@ python -m src.episode --start 2026-12-01 --end 2026-12-10
 
 ERA5(공개된 날까지)와 ECMWF IFS 공개 분석장(그 뒤), 기상청 ASOS 일자료로 6시간 장과 관측을 묶어 진단하고,
 `site/case/`(대시보드)와 `site/case/3d/`(6시간 장으로 움직이는 3D 모식도)에 싣는다. 이미 받은 파일은 건너뛰며 `--skip-fetch`로 내려받기를 생략한다.
+
+### 레이더 우박 띠 (제주, 12월 6일)
+
+```bash
+python -m src.episode.radar_hail
+```
+- 입력은 기상청 이중편파 레이더 우박 탐지 산출물 화면 갈무리입니다. `data/episode/radar/jeju_YYYYmmddHHMM.png`(KST, 10분 간격)로 두며, 저장소에는 넣지 않습니다.
+- 화면의 관측 지점 13곳으로 람베르트 좌표에 맞추고(잔차 약 0.8 km), 지상우박·우박위험·우박가능 화소를 위경도와 면적으로 옮깁니다.
+- 10분 화면 사이에 셀이 이동한 구간을 보간해 제주 육지 위 우박 띠의 면적을 구합니다. 보도 지점과의 거리, 분석장 바람과의 비교도 함께 냅니다.
+- 결과는 `outputs/case_2026-12_radar_hail.json`, `site/data/case/radar_hail.json`에 쓰이고, 사례 페이지 "우박 환경" 절에 지도로 나옵니다.
