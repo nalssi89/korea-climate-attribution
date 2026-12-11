@@ -100,7 +100,7 @@ jobs:
           if git diff --cached --quiet; then echo "바뀐 산출물 없음"; exit 0; fi
           git commit -m "자동 갱신: 자료 끝 ${{ steps.run.outputs.data_end }}"
           for i in 1 2 3 4; do
-            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            git pull --rebase --autostash origin main && git push origin HEAD:main && exit 0   # 커밋하지 않는 보고서·그림 변경은 잠시 치워 둔다
             sleep $((i * 15))
           done
           exit 1
