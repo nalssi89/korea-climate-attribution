@@ -364,6 +364,9 @@ function radar() {
     ["범위", `${f(e.low)}~${f(e.high)} km²`, "하한: 10분 화면만 · 상한: 우박위험 포함", ""],
     ["우박가능 띠 (육지)", `${f(e.possible)} km²`, "넓은 범위의 가능 영역", ""],
     ["셀 이동", r.steering ? `${r.steering.cell_kmh} km/h` : "–", r.steering ? `동북동 ${r.steering.cell_to}° · ${r.swath_len_km} km` : "", ""],
+    ...(r.fields ? [["축구장 환산 (지상우박 띠)", `${r.fields.central.toLocaleString()}개`, `범위 ${r.fields.low.toLocaleString()}~${r.fields.high.toLocaleString()}개 · 105×68 m 기준`, ""],
+      [`언론 '축구장 ${r.fields.media.toLocaleString()}개'`, `${r.fields.media_ha.toLocaleString()} ha`, `잠정 농작물 피해 · 띠 면적의 ${f(100 * r.fields.media_ha / (e.central * 100))}%`, ""]] : []),
+    ...(r.landcover ? [["띠 안 농경지 (WorldCover)", `${r.landcover.ground.crop_ha.toLocaleString()} ha`, `띠의 ${f(r.landcover.ground.pct["농경지"], 1)}% · 나무 ${f(r.landcover.ground.pct["산림(나무)"])}%`, ""]] : []),
     ["보도 지점 검증", `${r.reports.filter((x) => x.d_ground <= 3).length} / ${r.reports.length}곳`, `지상우박 띠 3 km 안 (띠 안 ${r.reports.filter((x) => x.d_ground === 0).length}곳)`, "pos"],
   ];
   $("radarTiles").innerHTML = T.map(([k, v, n, cl]) => `<div class="tile"><div class="k">${k}</div><div class="v ${cl}">${v}</div><div class="n">${n}</div></div>`).join("");
@@ -403,7 +406,7 @@ function radar() {
   $("sRadar").innerHTML = r.sentences.map((x) => `<li>${x}</li>`).join("");
   $("radarNote").innerHTML = `자료: ${r.source}. 화면의 관측 지점 ${r.georef.n_points}곳으로 지도를 맞췄다(${r.georef.projection}, 잔차 RMSE ${r.georef.rmse_km} km, 화소 ${r.georef.km_per_px} km). ` +
     `제주 본섬 면적은 ${f(r.island_area_km2)} km²로 재현됐다(참고 ${f(r.island_area_ref_km2)} km²). 10분 사이 셀이 약 15 km씩 움직여 화면 사이를 평행 이동으로 보간했다(셀 모양이 그 사이에 바뀐 것은 반영하지 못한다). 1~2화소(1 km² 미만)짜리 작은 지상우박은 해안선·글자와 구분하려고 지웠다. 한라산 부근은 산에 의한 전파 차폐로 레이더 탐지가 불완전할 수 있다. ` +
-    `12월 5일 20~21시 남부지방 화면에서는 지상우박(검정) 영역이 거의 보이지 않고 전남 서부~광주·전북 남부에 우박가능 셀이 서남서→동북동으로 지나갔다(면적은 계산하지 않음).`;
+    `토지 피복: ESA WorldCover 10 m(2021, v200)을 30 m 간격으로 표본 추출해 띠 안 구성비를 구했다. 12월 5일 20~21시 남부지방 화면에서는 지상우박(검정) 영역이 거의 보이지 않고 전남 서부~광주·전북 남부에 우박가능 셀이 서남서→동북동으로 지나갔다(면적은 계산하지 않음).`;
 }
 
 function drawAll() { tiles(); lead(); dailyChart(); yearChart(); seriesCharts(); drawMaps(); synthesis(); factors(); tables(); radar(); }

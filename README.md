@@ -91,4 +91,5 @@ python -m src.episode.radar_hail
 - 입력은 기상청 이중편파 레이더 우박 탐지 산출물 화면 갈무리입니다. `data/episode/radar/jeju_YYYYmmddHHMM.png`(KST, 10분 간격)로 두며, 저장소에는 넣지 않습니다.
 - 화면의 관측 지점 13곳으로 람베르트 좌표에 맞추고(잔차 약 0.8 km), 지상우박·우박위험·우박가능 화소를 위경도와 면적으로 옮깁니다.
 - 10분 화면 사이에 셀이 이동한 구간을 보간해 제주 육지 위 우박 띠의 면적을 구합니다. 보도 지점과의 거리, 분석장 바람과의 비교도 함께 냅니다.
+- 띠 안 토지 구성은 ESA WorldCover 10 m(2021) N33E126 타일로 구합니다. 타일은 `data/episode/landcover/wc.tif`에 두며 익명으로 받을 수 있습니다. 면적은 국제 규격 축구장(105×68 m) 개수로도 환산합니다.
 - 결과는 `outputs/case_2026-12_radar_hail.json`, `site/data/case/radar_hail.json`에 쓰이고, 사례 페이지 "우박 환경" 절에 지도로 나옵니다.

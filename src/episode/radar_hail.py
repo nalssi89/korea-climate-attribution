@@ -45,6 +45,12 @@ COLORS = {"ground": (0, 0, 0), "risk": (128, 0, 128), "possible": (255, 69, 0)}
 LABEL = {"ground": "지상우박", "risk": "우박위험 이상", "possible": "우박가능 이상"}
 JEJU_BOX = (33.08, 33.62, 126.10, 127.00)          # 남, 북, 서, 동
 JEJU_AREA = 1833.2                                  # 제주 본섬 면적(km², 참고값)
+FIELD_M2 = 105 * 68                                 # 국제 규격 축구장(FIFA 권장 105 m × 68 m) = 7,140 m². 언론 환산과 같은 기준
+WORLDCOVER = C.DATA / "episode" / "landcover" / "wc.tif"   # ESA WorldCover 10 m 2021 v200, N33E126 타일(익명 공개)
+WC_URL = "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N33E126_Map.tif"
+WC_CLASS = {10: "산림(나무)", 20: "관목", 30: "초지", 40: "농경지", 50: "시가지", 60: "나지", 80: "물", 90: "습지", 95: "맹그로브", 100: "이끼"}
+# 언론 보도(제주도 잠정 집계, 12.7~12): 농작물 피해 5,740 ha = 월동무 3,000 + 노지감귤 1,650 + 하우스감귤 800(비닐 파손)
+MEDIA_DAMAGE_HA = 5740
 
 
 class Georef:
@@ -190,10 +196,14 @@ def run() -> dict:
                            projection="LCC 30·60°N, 원점 38°N 126°E"),
                island_area_km2=round(float(isl.sum() * km2), 1), island_area_ref_km2=JEJU_AREA,
                times=[t.strftime("%Y-%m-%d %H:%M") for t in times], levels={}, polys={})
+    masks = {}
     for k, comb in lv.items():
         cells = {t: _cells(np.logical_or.reduce([raw[t][c] for c in comb]), near) for t in times}
         snap = np.logical_or.reduce(list(cells.values()))
         sw, cen = _sweep(cells)
+        masks[k] = sw & isl
+        if k == "ground":
+            masks["ground_snapshot"] = snap & isl
         res["levels"][k] = dict(label=LABEL[k], per_frame_land=[round(float((cells[t] & isl).sum() * km2), 1) for t in times],
                                 snapshot_land=round(float((snap & isl).sum() * km2), 1),
                                 swath_land=round(float((sw & isl).sum() * km2), 1), swath_total=round(float(sw.sum() * km2), 1))
@@ -231,12 +241,47 @@ def run() -> dict:
                            possible=res["levels"]["possible"]["swath_land"],
                            frac_island=round(100 * gl["swath_land"] / JEJU_AREA, 1),
                            width_km=round(gl["swath_total"] / max(res["swath_len_km"], 1), 1))
+    res["landcover"] = landcover(masks, isl, g)
+    e = res["estimate"]
+    res["fields"] = dict(field_m2=FIELD_M2, **{k: int(round(e[k] * 1e6 / FIELD_M2, -2)) for k in ("central", "low", "high", "possible")},   # 백 개 단위
+                         media_ha=MEDIA_DAMAGE_HA, media=int(round(MEDIA_DAMAGE_HA * 1e4 / FIELD_M2, -1)))
     res["sentences"] = sentences(res)
     for p in (C.OUT / "case_2026-12_radar_hail.json", C.ROOT / "site" / "data" / "case" / "radar_hail.json"):
         p.write_text(json.dumps(res, ensure_ascii=False, separators=(",", ":")))
     log.info("제주 지상우박 띠 육지 %.1f km² (하한 %.1f, 상한 %.1f), 우박가능 띠 %.1f km²",
              gl["swath_land"], gl["snapshot_land"], res["estimate"]["high"], res["estimate"]["possible"])
     return res
+
+
+def landcover(masks: dict, isl, g: Georef, step: int = 3) -> dict | None:
+    """띠 안의 토지 피복 구성(ESA WorldCover 10 m, 30 m 간격 표본). 언론의 '농지 피해 면적'과 견주려고 쓴다."""
+    if not WORLDCOVER.exists():
+        log.warning("WorldCover 타일이 없어 토지 피복을 건너뛴다: %s 를 %s 로 받는다", WC_URL, WORLDCOVER)
+        return None
+    import rasterio
+    from rasterio.windows import from_bounds
+    s, n, w, e = JEJU_BOX
+    with rasterio.open(WORLDCOVER) as src:
+        win = from_bounds(w, s, e, n, src.transform)
+        lc = src.read(1, window=win)[::step, ::step]
+        tr = src.window_transform(win)
+    rows, cols = np.mgrid[0:lc.shape[0], 0:lc.shape[1]] * step
+    lon = tr.c + (cols + 0.5) * tr.a
+    lat = tr.f + (rows + 0.5) * tr.e
+    x, y = g.ll2px(lat.ravel(), lon.ravel())
+    xi, yi = np.round(x).astype(int), np.round(y).astype(int)
+    ok = (xi >= 0) & (xi < W) & (yi >= 0) & (yi < H)
+    cls = lc.ravel()[ok]
+    xi, yi = xi[ok], yi[ok]
+    out = {}
+    for k, m in {"island": isl, **masks}.items():
+        inside = m[yi, xi]
+        tot = inside.sum()
+        area = float(m.sum() * g.km2)
+        frac = {WC_CLASS.get(int(c), str(c)): round(float((cls[inside] == c).sum() / tot * 100), 1) for c in np.unique(cls[inside])}
+        out[k] = dict(area_km2=round(area, 1), pct=dict(sorted(frac.items(), key=lambda kv: -kv[1])),
+                      crop_ha=round(area * 100 * frac.get("농경지", 0) / 100))
+    return out
 
 
 def steering(track: list) -> dict | None:
@@ -274,7 +319,20 @@ def sentences(r: dict) -> list:
         out.append(f"셀 이동 방향({st['cell_to']}°)은 {st['src']} 분석장의 850·250 hPa 평균 바람({st['wind_to']}°)과 거의 같고, 속도는 셀이 "
                    f"{ratio:.1f}배 빠르다(셀 시속 {st['cell_kmh']} km, 평균 바람 시속 {st['wind_kmh']} km). 강한 서남서 상층 기류가 뇌우를 빠르게 "
                    "끌고 갔다는 뜻이며, 두 층 평균은 이동 속도의 대략적인 지표일 뿐이다.")
-    out.append("이 면적은 우박이 떨어졌을 가능성이 높은 땅의 넓이이며, 실제 농작물·시설 피해 면적은 우박 크기, 지속 시간, 토지 이용에 따라 이보다 작다.")
+    fd = r.get("fields")
+    if fd:
+        out.append(f"국제 규격 축구장(105×68 m = {fd['field_m2']:,} m²)으로 환산하면 지상우박 띠는 약 {fd['central']:,}개"
+                   f"(범위 {fd['low']:,}~{fd['high']:,}개), 우박가능 띠는 약 {fd['possible']:,}개 넓이다. "
+                   f"언론의 '축구장 {fd['media']:,}개'는 제주도 잠정 농작물 피해 {fd['media_ha']:,} ha(월동무·노지감귤·하우스감귤)를 같은 기준으로 바꾼 값으로, "
+                   f"띠 면적의 {100 * fd['media_ha'] / (e['central'] * 100):.0f}%다.")
+    lc = r.get("landcover")
+    if lc:
+        g = lc["ground"]
+        out.append(f"ESA WorldCover(10 m)로 보면 띠 안은 나무 {g['pct'].get('산림(나무)', 0):.0f}%(한라산 남사면 숲과 과수원), 농경지 {g['pct'].get('농경지', 0):.0f}%, "
+                   f"초지 {g['pct'].get('초지', 0):.0f}%, 시가지 {g['pct'].get('시가지', 0):.0f}%다. 띠 안 농경지는 약 {g['crop_ha']:,} ha"
+                   f"(하한 {lc['ground_snapshot']['crop_ha']:,}, 상한 {lc['risk']['crop_ha']:,} ha)로 잠정 피해 면적과 규모가 같다. "
+                   "다만 감귤원은 위성 피복에서 '나무'로 분류될 수 있어 두 값이 같은 땅을 가리킨다고 볼 수는 없다.")
+    out.append("띠 면적은 우박이 떨어졌을 가능성이 높은 땅의 넓이이며, 실제 피해는 우박 크기, 지속 시간, 작물 종류에 따라 달라진다. 피해 신고는 12월 16일까지 받아 잠정치는 바뀔 수 있다.")
     return out
 
 
