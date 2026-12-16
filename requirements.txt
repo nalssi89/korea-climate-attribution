@@ -12,3 +12,4 @@ cartopy
 koreanize-matplotlib
 requests
 cdsapi
+rasterio
