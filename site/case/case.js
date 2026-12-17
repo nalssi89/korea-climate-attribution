@@ -2,9 +2,10 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const S = { c: null, m: null, coast: null, tab: "msl", G: {} };
-const getJSON = (p) => fetch(p).then((r) => { if (!r.ok) throw new Error(p + " " + r.status); return r.json(); });
+const getJSON = (p) => fetch(p, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(p + " " + r.status); return r.json(); });
 const sg = (v, nd = 1, u = "") => V.sgn(v, nd, u);
 const f = (v, nd = 0) => (Number.isFinite(v) ? v.toFixed(nd) : "–");
+const span = (a, b) => (a.slice(5, 7) === b.slice(5, 7) ? `${+a.slice(5, 7)}월 ${+a.slice(8)}~${+b.slice(8)}일` : `${+a.slice(5, 7)}월 ${+a.slice(8)}일~${+b.slice(5, 7)}월 ${+b.slice(8)}일`);
 
 // ---------------------------------------------------------------- 테마
 const THEMES = ["", "light", "dark"], TNAME = { "": "시스템", light: "밝음", dark: "어둠" };
@@ -26,7 +27,7 @@ function lead() {
   const c = S.c, o = c.obs, ch = Object.fromEntries(c.chain.map((x) => [x.key, x])), e = c.enso, ln = c.links, rr = c.regression.rn;
   const fen = rr && rr.factors.find((x) => x.key === "nino34");
   const parts = [];
-  parts.push(`<p><b>${+o.start.slice(5, 7)}월 ${+o.start.slice(8)}~${+o.end.slice(8)}일 전국 강수 ${f(o.rn_total, 1)} mm</b>는 같은 날짜 평년의 ${f(o.rn_ratio)}%, 12월 한 달 평년의 ${f(o.rn_vs_dec_month)}%로 ${o.year0}년 이후 ${o.rn_rank}위다. 기온도 평년보다 ${f(o.ta_anom, 1)}℃ 높아 눈 대신 비가 왔다.</p>`);
+  parts.push(`<p><b>${span(o.start, o.end)} 전국 강수 ${f(o.rn_total, 1)} mm</b>는 같은 날짜 평년의 ${f(o.rn_ratio)}%, 12월 한 달 평년의 ${f(o.rn_vs_dec_month)}%로 ${o.year0}년 이후 ${o.rn_rank}위다. 기온도 평년보다 ${f(o.ta_anom, 1)}℃ 높아 눈 대신 비가 왔다.</p>`);
   const why = [];
   if (ch.enso && ch.enso.ok) why.push(`열대 태평양의 강한 엘니뇨(11월 Niño3.4 ${sg(e.nino34_now)}℃)`);
   if (ch.phil && ch.phil.ok) why.push(`필리핀해 고기압성 편차(${sg(ln.phil_sea_now)} hPa, ${ln.phil_sea_rank}위)`);
@@ -124,7 +125,7 @@ function yearChart() {
     r.addEventListener("pointerleave", () => (tip.style.display = "none"));
     if (y % 10 === 0 || y === cur) V.el("text", { x: X(i), y: H - 6, "text-anchor": "middle" }, s).textContent = y;
   });
-  V.el("text", { x: m.l, y: 13, class: "t-title" }, s).textContent = `해마다 ${+o.start.slice(5, 7)}월 ${+o.start.slice(8)}~${+o.end.slice(8)}일 전국 강수 (mm)`;
+  V.el("text", { x: m.l, y: 13, class: "t-title" }, s).textContent = `해마다 ${span(o.start, o.end)} 전국 강수 (mm)`;
   $("yearNote").innerHTML = `<span class="lg"><i style="background:var(--warm)"></i>${cur}년</span><span class="lg"><i style="background:var(--s2)"></i>11월 Niño3.4 ≥ +1.0℃인 해(${e.el_nino_years.length}개)</span><span class="lg"><i style="background:var(--ink-3)"></i>그 밖</span> 점선: 1991~2020 평균 ${f(o.rn_normal, 1)} mm. 엘니뇨 해 평균 ${f(e.rn_el_nino, 1)} mm, 중립 해 ${f(e.rn_neutral, 1)} mm.`;
 }
 function seriesCharts() {
@@ -746,7 +747,11 @@ function timeline() {
   $("sTimeline").innerHTML = (R.sentences_timeline || []).map((x) => `<li>${x}</li>`).join("");
 }
 
-function drawAll() { tiles(); lead(); dailyChart(); yearChart(); seriesCharts(); drawMaps(); synthesis(); factors(); tables(); radar(); extremes(); ridge(); upper(); timeline(); }
+function drawAll() {
+  for (const fn of [tiles, lead, dailyChart, yearChart, seriesCharts, drawMaps, synthesis, factors, tables, radar, extremes, ridge, upper, timeline]) {
+    try { fn(); } catch (e) { console.error(fn.name, e); }      // 한 절이 실패해도 나머지 절은 그린다
+  }
+}
 (async () => {
   try {
     [S.c, S.m, S.coast, S.r] = await Promise.all([getJSON("../data/case/case.json"), getJSON("../data/case/maps.json"), getJSON("../data/coast.json"),

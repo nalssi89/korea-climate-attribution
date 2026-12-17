@@ -11,7 +11,7 @@ const KIND_LABEL = { pentad: "반순", week: "주", month: "월", last7: "최근
 const IDX_ROWS = ["ural", "blocked", "u1060", "pv", "t10_cap_anom", "vt100_anom", "pch10", "pch100", "pch500", "nino34",
   "ao", "nao", "pna", "wp", "eu", "scand", "siberian_high", "aleutian", "ea_jet", "eawm", "phil_sea", "bk_ice"];
 
-const getJSON = (p) => fetch(p).then((r) => { if (!r.ok) throw new Error(p + " " + r.status); return r.json(); });
+const getJSON = (p) => fetch(p, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(p + " " + r.status); return r.json(); });
 const sigWord = (z) => { const r = S.meta.rules; if (!Number.isFinite(z)) return "–";
   return Math.abs(z) >= r.sigma_strong ? "뚜렷" : Math.abs(z) >= r.sigma_weak ? "다소" : "평년 수준"; };
 

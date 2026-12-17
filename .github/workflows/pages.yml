@@ -32,6 +32,11 @@ jobs:
           if [ ! -f site/index.html ]; then
             printf '%s\n' '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>대시보드 준비 중</title><body style="font-family:sans-serif;max-width:40em;margin:4em auto;padding:0 16px"><h1>대시보드 준비 중</h1><p>분석 파이프라인이 끝나면 이 주소에 대시보드가 올라옵니다.</p></body></html>' > site/index.html
           fi
+      - name: Stamp asset versions
+        # 브라우저가 예전 js·css를 캐시에서 쓰지 않도록 ?v=dev를 커밋 해시로 바꾼다
+        run: |
+          v=$(git rev-parse --short=8 HEAD)
+          find site -name '*.html' -print0 | xargs -0 sed -i "s/?v=dev/?v=${v}/g"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
