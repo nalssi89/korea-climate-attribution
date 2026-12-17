@@ -211,7 +211,7 @@ def wave(za: dict, hist: dict, start, end) -> dict:
     fx_lon = band.fx.weighted(cosw.fillna(0)).mean("lat")
     prof = [dict(lon=float(lo), fx=round(float(fx_lon.sel(lon=lo)), 1)) for lo in np.arange(0, 241, 15)]
     # 시간-경도 단면 (기간 30일 앞부터): 250 hPa 남북풍 편차(35~50°N), 500 hPa 고도 편차(30~45°N)
-    t0 = pd.Timestamp(start) - pd.Timedelta(days=21)
+    t0 = pd.Timestamp(start) - pd.Timedelta(days=45)      # 원인을 거슬러 보려고 한 달 반 앞부터
     win = slice(str(t0.date()), str(end))
     # 남북풍은 5일 이동평균(가운데 정렬)으로 하루하루 지나가는 종관 파동을 걸러 느리게 움직이는 파동 묶음만 남긴다
     vv = za["v250"].sel(time=slice(str((t0 - pd.Timedelta(days=2)).date()), str(end)), lat=slice(35, 50))
@@ -375,6 +375,70 @@ def attribution(za: dict, hist: dict, wv: dict, start, end, rng) -> dict:
                 note="학습은 올해를 뺀 1979~2025년의 같은 날짜 ±21일 10일 창. 교차검증은 해 단위로 빼고 예측.")
 
 
+# ------------------------------------------------------------------ 7. 긴 흐름: 석 달 앞부터의 지수
+TIMELINE = [("ridge", "한반도·일본 500 hPa 기압능 (m)"), ("nino34", "Niño3.4 (℃)"), ("phil_sea", "필리핀해 해면기압 편차 (hPa)"),
+            ("vt100_anom", "100 hPa 에디 열속 편차 (K·m/s)"), ("u1060", "10 hPa 60°N 동서풍 (m/s)"), ("pch10", "극관 고도 10 hPa (σ)"),
+            ("pch100", "극관 고도 100 hPa (σ)"), ("pch500", "극관 고도 500 hPa (σ)"), ("ural", "우랄 Z500 편차 (m)"), ("ao", "북극진동 (σ)"),
+            ("scand", "스칸디나비아 패턴 (σ)"), ("nao", "북대서양진동 (σ)"),
+            ("ea_jet", "동아시아 제트 U200 편차 (m/s)"), ("korea_t", "한반도 기온 편차 (℃)"), ("korea_p", "한반도 강수 편차 (mm/일)")]
+
+
+def timeline(h: dict, df: pd.DataFrame, start: dt.date, end: dt.date, days: int = 100) -> dict:
+    t0 = pd.Timestamp(start) - pd.Timedelta(days=days)
+    d = df.loc[str(t0.date()):str(end)].copy()
+    d["ridge"] = h["series"].reindex(d.index)
+    u = df["u1060"]
+    ucl = u.groupby(_doy366(u.index)).mean()
+    out = dict(dates=[str(t.date()) for t in d.index], series={})
+    for k, label in TIMELINE:
+        if k in d:
+            out["series"][k] = dict(label=label, v=[None if not np.isfinite(x) else round(float(x), 2) for x in d[k].values])
+    out["series"]["u1060"]["clim"] = [round(float(ucl.loc[x]), 1) for x in _doy366(d.index)]
+    return out
+
+
+def timeline_sentences(tl: dict, strat: dict | None, h: dict, start: dt.date, end: dt.date) -> list[str]:
+    """100일 시계열에서 무엇이 언제 움직였는지 규칙으로 정리한다(날짜는 모두 자료에서 찾는다)."""
+    d = pd.DatetimeIndex(tl["dates"])
+    S = {k: pd.Series([np.nan if x is None else x for x in v["v"]], index=d) for k, v in tl["series"].items()}
+    win = (d >= pd.Timestamp(start)) & (d <= pd.Timestamp(end))
+    pre = (d >= pd.Timestamp(start) - pd.Timedelta(days=30)) & (d < pd.Timestamp(start))
+    md = lambda t: f"{t.month}.{t.day}"
+    out = []
+    n = S["nino34"].dropna()
+    if len(n):
+        out.append(f"느린 배경: Niño3.4 편차는 {md(d[0])}~{md(d[-1])} 내내 {n.min():+.1f}~{n.max():+.1f}℃로 강한 엘니뇨 상태가 이어졌고, "
+                   f"필리핀해 해면기압 편차는 분석 기간 앞 30일 평균 {S['phil_sea'][pre].mean():+.1f} hPa, 기간 중 {S['phil_sea'][win].mean():+.1f} hPa였다.")
+    if strat:
+        on = pd.Timestamp(strat["onset"])
+        vt = S["vt100_anom"][d < on].dropna()
+        p10 = S["pch10"].dropna()
+        p100 = S["pch100"][d >= on]
+        first = p100[p100 >= 1.0]
+        txt = (f"성층권: SSW({md(on)}) 앞에서 100 hPa 에디 열속 편차가 {md(vt.idxmax())}에 {vt.max():+.0f} K·m/s로 가장 컸고(위로 올라간 파동 에너지), "
+               if len(vt) else "성층권: ")
+        txt += f"10 hPa 극관 고도는 {md(p10.idxmax())}에 {p10.max():+.1f}σ까지 올랐다. "
+        txt += (f"100 hPa 극관 고도는 {md(first.index[0])}에 처음 +1σ를 넘었고, " if len(first) else "100 hPa 극관 고도는 SSW 뒤 +1σ에 닿지 않았고, ")
+        txt += (f"분석 기간 500 hPa 극관 고도는 평균 {S['pch500'][win].mean():+.1f}σ, 10 hPa 동서풍은 {S['u1060'][win].mean():.0f} m/s(평년 "
+                f"{np.nanmean(np.array(tl['series']['u1060']['clim'], float)[win]):.0f} m/s)로 극소용돌이는 이미 회복했다.")
+        out.append(txt)
+    out.append(f"대서양·유라시아: 분석 기간 평균 NAO {S['nao'][win].mean():+.1f}σ, 스칸디나비아 패턴 {S['scand'][win].mean():+.1f}σ, AO {S['ao'][win].mean():+.1f}σ, "
+               f"우랄 Z500 {S['ural'][win].mean():+.0f} m; 앞 30일 평균은 NAO {S['nao'][pre].mean():+.1f}σ, 스칸디나비아 {S['scand'][pre].mean():+.1f}σ, 우랄 {S['ural'][pre].mean():+.0f} m.")
+    r = S["ridge"]
+    thr = h["daily_sd"]
+    above = r >= thr
+    # 분석 기간 첫날까지 이어진 +1σ 연속 구간의 시작일
+    k = int(np.where(d == pd.Timestamp(start))[0][0]) if pd.Timestamp(start) in d else None
+    if k is not None:
+        j = k
+        while j > 0 and above.iloc[j - 1]:
+            j -= 1
+        lead_txt = (f"기압능 지수는 {md(d[j])}부터 일별 +1σ({thr:.0f} m)를 넘기 시작해" if above.iloc[k] else f"기압능 지수는 분석 시작일({md(d[k])})에 +1σ 아래였고")
+        out.append(f"기압능: {lead_txt} 기간 최대 {r[win].max():+.0f} m({md(r[win].idxmax())})에 이르렀다. "
+                   f"같은 기간 동아시아 제트(U200) 편차는 평균 {S['ea_jet'][win].mean():+.1f} m/s, 한반도 기온 편차 평균 {S['korea_t'][win].mean():+.1f}℃.")
+    return out
+
+
 # ------------------------------------------------------------------ 문장·내보내기
 def _share(part: float, whole: float) -> str:
     return f"{100 * part / whole:.0f}%" if whole else "–"
@@ -460,7 +524,14 @@ def site_file(r: dict) -> dict:
         hv[k] = dict(times=[str(t)[:10] for t in d.time.values], lon=[float(x) for x in d.lon.values],
                      scale=0.1 if k == "v250" else 1.0,
                      v=np.round(d.values / (0.1 if k == "v250" else 1.0)).astype(int).tolist())
-    out = {k: v for k, v in r.items() if k not in ("structure", "history", "background", "wave", "local")}
+    jt, sr = r["jet"], r["strat"]
+    G["u250"] = _g(jt["maps"]["u"], 0.5)
+    G["u250a"] = _g(jt["maps"]["ua"], 0.5)
+    G["z10a"] = _g(_sel(sr["maps"]["z10"], (10, 90, 0, 358.5)), 2.0)
+    G["t10a"] = _g(_sel(sr["maps"]["t10"], (10, 90, 0, 358.5)), 0.1)
+    out = {k: v for k, v in r.items() if k not in ("structure", "history", "background", "wave", "local", "jet", "strat")}
+    out["jet"] = {k: v for k, v in jt.items() if k != "maps"}
+    out["strat"] = {k: v for k, v in sr.items() if k != "maps"}
     out["structure"] = r["structure"]
     out["history"] = {k: v for k, v in r["history"].items() if k not in ("series", "years")}
     out["history"]["years"] = [dict(year=int(y), v=round(float(v), 1)) for y, v in r["history"]["years"].items()]
@@ -485,22 +556,30 @@ def run(start: dt.date, end: dt.date) -> dict:
     mj = mjo(h, start, end)
     lo = local(za, start, end)
     at = attribution(za, h, wv, start, end, rng)
-    r = dict(generated=dt.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"), start=str(start), end=str(end),
+    from . import upper as U
+    jt = U.jet(h, start, end)
+    sr = U.strat(h, start, end, rng)
+    r = dict(generated=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), start=str(start), end=str(end),
              data_end=str(pd.Timestamp(za["z500"].time.values[-1]).date()),
-             structure=st, history=h, background=bg, wave=wv, mjo=mj, local=lo, attribution=at)
+             structure=st, history=h, background=bg, wave=wv, mjo=mj, local=lo, attribution=at, jet=jt, strat=sr)
     r["sentences"] = sentences(r)
-    for s_ in r["sentences"]:
+    r["sentences_upper"] = U.sentences(jt, sr, st["z500"])
+    r["timeline"] = timeline(h, df, start, end)
+    r["sentences_timeline"] = timeline_sentences(r["timeline"], r.get("strat"), h, start, end)
+    for s_ in r["sentences"] + r["sentences_upper"] + r["sentences_timeline"]:
         log.info(s_)
     site = site_file(r)
     _dump(site, SITE / "ridge.json")
     slim = {k: v for k, v in site.items() if k not in ("grids", "hov")}
-    (C.OUT / f"case_{start:%Y-%m}_ridge.json").write_text(json.dumps(slim, ensure_ascii=False, indent=1))
+    slim["strat"] = {k: v for k, v in slim["strat"].items() if k != "pch"}
+    slim.pop("timeline", None)
+    (C.OUT / f"case_{end:%Y-%m}_ridge.json").write_text(json.dumps(slim, ensure_ascii=False, indent=1))
     return r
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="사례 기간 500 hPa 기압능 원인 진단")
-    ap.add_argument("--start", default="2026-12-01")
+    ap.add_argument("--start", default="2026-11-30")
     ap.add_argument("--end", default="2026-12-10")
     a = ap.parse_args()
     run(dt.date.fromisoformat(a.start), dt.date.fromisoformat(a.end))

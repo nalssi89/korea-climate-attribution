@@ -77,6 +77,25 @@
     <div class="card" style="margin-top:12px"><ul class="sent" id="sObs"></ul></div>
   </section>
 
+  <section id="extSec" hidden>
+    <h2>지점별 극값과 날씨 현상: 기온·강수·흐림·영동 눈 <span class="small" id="exSpan"></span></h2>
+    <div class="tiles" id="exTiles"></div>
+    <div class="tabs maptabs" id="exTabs" style="margin-top:14px"></div>
+    <div class="grid2">
+      <div class="card mapbox"><canvas id="exMap" aria-label="지점별 순위 지도"></canvas><div class="tip" id="exTip"></div>
+        <div class="legend" id="exLegend"></div><p class="small" id="exNote"></p></div>
+      <div class="card"><div class="chart" id="exYears"></div><p class="small" id="exYearsNote"></p></div>
+    </div>
+    <h3>날마다 전국 평균 (같은 지점 묶음, 점선: 평년 1991~2020 같은 날짜)</h3>
+    <div class="grid2" id="exDaily"></div>
+    <h3>12월 극값 경신 (1973년 이후, 12월 1~31일 지점 최댓값)</h3>
+    <div class="card"><div class="tw" id="exRec"></div><p class="small" id="exRecNote"></p></div>
+    <h3>강원 영동 산간 눈: 동풍과 어는 고도</h3>
+    <div class="grid2" id="exYd"></div>
+    <div class="card" style="margin-top:12px"><div class="tw" id="exSnow"></div><p class="small" id="exSnowNote"></p></div>
+    <div class="card" style="margin-top:12px"><ul class="sent" id="sExt"></ul></div>
+  </section>
+
   <section>
     <h2>6시간 흐름: 수증기·기압계·상층</h2>
     <div class="grid2">
@@ -140,6 +159,28 @@
       <div class="card"><div class="chart" id="rgYears"></div><p class="small" id="rgYearsNote"></p></div>
     </div>
     <div class="card" style="margin-top:12px"><ul class="sent" id="sRidge"></ul></div>
+    <h3 style="margin-top:22px">제트·성층권과의 연관</h3>
+    <div class="tiles" id="upTiles"></div>
+    <div class="grid2">
+      <div class="card mapbox"><canvas id="jetMap" aria-label="250 hPa 동서풍 지도"></canvas><div class="tip" id="jetTip"></div>
+        <div class="legend" id="jetLegend"></div><p class="small" id="jetNote"></p></div>
+      <div class="card"><div class="chart" id="jetProf"></div><p class="small" id="jetProfNote"></p></div>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div class="card mapbox"><canvas id="pchCv" aria-label="극관 고도 시간-높이 단면"></canvas><div class="tip" id="pchTip2"></div>
+        <div class="legend" id="pchLeg"></div><p class="small" id="pchNote"></p></div>
+      <div class="card"><div class="tabs" id="stTabs" style="margin-bottom:6px"></div><div class="mapbox"><canvas id="stMap" aria-label="10 hPa 지도"></canvas><div class="tip" id="stTip"></div></div>
+        <div class="legend" id="stLegend"></div><p class="small" id="stNote"></p></div>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div class="card"><div class="chart" id="sswComp"></div><p class="small" id="sswCompNote"></p></div>
+      <div class="card"><div class="chart" id="colProf"></div><p class="small" id="colNote"></p></div>
+    </div>
+    <div class="card" style="margin-top:12px"><ul class="sent" id="sUpper"></ul></div>
+    <h3 style="margin-top:22px">100일 동안 무엇이 먼저 움직였나 <span class="small" id="tlSpan"></span></h3>
+    <p class="small">회색 띠: 분석 기간. 점선: 자료에서 탐지한 SSW 발생일. 모든 값은 일평균, 평년 1991~2020 대비 편차(극관 고도·지수는 표준화).</p>
+    <div class="grid2" id="tlGrid"></div>
+    <div class="card" style="margin-top:12px"><ul class="sent" id="sTimeline"></ul></div>
   </section>
 
   <section>
