@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import time
 import json
 import os
 
@@ -243,7 +244,51 @@ def ifs(start: dt.datetime, end: dt.datetime) -> list[dt.datetime]:
 
 # ------------------------------------------------------------------ KMA ASOS
 KMA_COLS = {"date": 0, "stn": 1, "ws_ins": 8, "ta": 10, "tx": 11, "tn": 13, "td": 15, "hm": 18, "ps": 26, "ca": 31,
-            "ss": 32, "rn": 38, "rn_dur": 40, "rn_60m": 41, "rn_10m": 43, "sd_new": 47}
+            "ss": 32, "ss_dur": 33, "rn": 38, "rn_dur": 40, "rn_60m": 41, "rn_10m": 43, "sd_new": 47, "sd_max": 49}
+
+
+def _kma_parse(text: str) -> pd.DataFrame:
+    rows = []
+    for line in text.splitlines():
+        p = line.split()
+        if not p or line.lstrip().startswith("#") or not p[0].isdigit() or len(p) <= max(KMA_COLS.values()):
+            continue
+        rows.append([p[i] for i in KMA_COLS.values()])
+    df = pd.DataFrame(rows, columns=list(KMA_COLS))
+    df["date"] = pd.to_datetime(df.date, format="%Y%m%d")
+    for c in df.columns[1:]:
+        df[c] = pd.to_numeric(df[c], errors="coerce")
+    for c in ("rn", "rn_dur", "rn_60m", "rn_10m"):
+        df.loc[df[c] < 0, c] = 0.0                 # -9: 무강수
+    for c in ("ta", "tx", "tn", "td", "hm", "ps", "ca", "ss", "ss_dur", "ws_ins", "sd_new", "sd_max"):
+        df.loc[df[c] <= -9, c] = np.nan
+    return df
+
+
+def kma_history(y0: int = 1973, y1: int | None = None, md0: str = "1115", md1: str = "1231") -> pd.DataFrame | None:
+    """과거 해마다 같은 계절(기본 11.15~12.31)의 ASOS 전 지점 일자료(최고·최저기온, 운량, 일조, 신적설 등).
+
+    지점별 극값 순위(같은 날짜 창)에 쓴다. 해 단위 파일로 저장하고 이미 받은 해는 건너뛴다.
+    """
+    from ..fetch import kma as K
+    if K.key_name() is None:
+        return None
+    y1 = y1 or dt.date.today().year - 1
+    d = ROOT / "kma" / "hist"
+    d.mkdir(parents=True, exist_ok=True)
+    out = []
+    for y in range(y0, y1 + 1):
+        f = d / f"asos_{y}_{md0}_{md1}.csv"
+        if not f.exists():
+            try:
+                r = K._get({"tm1": f"{y}{md0}", "tm2": f"{y}{md1}", "stn": 0, "help": 0})
+            except Exception as e:     # 한 해 실패로 멈추지 않는다 (다시 실행하면 이어받는다)
+                log.warning("ASOS %d년 실패: %s", y, type(e).__name__)
+                continue
+            _kma_parse(r.text).to_csv(f, index=False)
+            log.info("ASOS 과거 %d년 받음", y)
+        out.append(pd.read_csv(f, parse_dates=["date"]))
+    return pd.concat(out, ignore_index=True) if out else None
 
 
 def kma_daily(start: dt.date, end: dt.date) -> pd.DataFrame | None:
@@ -255,20 +300,7 @@ def kma_daily(start: dt.date, end: dt.date) -> pd.DataFrame | None:
     if out.exists():
         return pd.read_csv(out, parse_dates=["date"])
     r = K._get({"tm1": f"{start:%Y%m%d}", "tm2": f"{end:%Y%m%d}", "stn": 0, "help": 0})
-    rows = []
-    for line in r.text.splitlines():
-        p = line.split()
-        if not p or line.lstrip().startswith("#") or not p[0].isdigit() or len(p) <= max(KMA_COLS.values()):
-            continue
-        rows.append([p[i] for i in KMA_COLS.values()])
-    df = pd.DataFrame(rows, columns=list(KMA_COLS))
-    df["date"] = pd.to_datetime(df.date, format="%Y%m%d")
-    for c in df.columns[1:]:
-        df[c] = pd.to_numeric(df[c], errors="coerce")
-    for c in ("rn", "rn_dur", "rn_60m", "rn_10m"):
-        df.loc[df[c] < 0, c] = 0.0                 # -9: 무강수
-    for c in ("ta", "tx", "tn", "td", "hm", "ps", "ca", "ss", "ws_ins", "sd_new"):
-        df.loc[df[c] <= -9, c] = np.nan
+    df = _kma_parse(r.text)
     out.parent.mkdir(parents=True, exist_ok=True)
     if end < dt.date.today():
         df.to_csv(out, index=False)
@@ -309,4 +341,56 @@ def kma_stations() -> pd.DataFrame | None:
     df = pd.DataFrame(rows, columns=["stn", "lon", "lat", "name"]).drop_duplicates("stn", keep="last")
     out.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(out, index=False)
+    return df
+
+
+def kma_snow(start: dt.date, end: dt.date, step_h: int = 3, fetch: bool = True) -> pd.DataFrame | None:
+    """기상청 적설 관측망(목측·레이저 적설계, 약 680개 지점)의 적설(cm)을 step_h시간 간격으로 받는다.
+
+    ASOS 일자료의 신적설·최심적설 칸은 관측을 멈춘 지점이 많아 비어 있다. 시각별 파일로 저장하고 이어받는다.
+    fetch=False면 내려받지 않고 이미 받은 시각 파일만 읽는다(서버가 느릴 때 분석만 다시 돌리는 용도).
+    """
+    import requests
+    from ..fetch import kma as K
+    if fetch and K.key_name() is None:
+        return None
+    d = ROOT / "kma" / "snow"
+    d.mkdir(parents=True, exist_ok=True)
+    out = []
+    t = dt.datetime.combine(start, dt.time(0))
+    t_end = min(dt.datetime.combine(end, dt.time(23)), dt.datetime.now() - dt.timedelta(hours=2))
+    while t <= t_end:
+        f = d / f"snow_{t:%Y%m%d%H}.csv"
+        if fetch and not f.exists():
+            r, err = None, None
+            for k in range(4):              # 서버가 연결을 자주 끊어 몇 번 다시 시도한다
+                try:
+                    r = requests.get(f"{C.KMA_HUB}/api/typ01/url/kma_snow1.php", timeout=120,
+                                     params={"sd": "tot", "tm": f"{t:%Y%m%d%H}00", "help": 0, "authKey": os.environ[K.key_name()].strip()})
+                    r.raise_for_status()
+                    break
+                except requests.RequestException as e:
+                    r, err = None, type(e).__name__
+                    time.sleep(5 * (k + 1))
+            if r is None:
+                log.warning("적설 %s 실패: %s", t, err)
+                t += dt.timedelta(hours=step_h)
+                continue
+            rows = []
+            for line in r.text.splitlines():
+                if line.startswith("#") or "," not in line:
+                    continue
+                p = [x.strip() for x in line.split(",")]
+                try:
+                    rows.append((t, int(p[1]), p[2], float(p[3]), float(p[4]), p[5], float(p[6])))
+                except (ValueError, IndexError):
+                    continue
+            pd.DataFrame(rows, columns=["time", "stn", "name", "lon", "lat", "sp", "sd"]).to_csv(f, index=False)
+        if f.exists():
+            out.append(pd.read_csv(f, parse_dates=["time"]))
+        t += dt.timedelta(hours=step_h)
+    if not out:
+        return None
+    df = pd.concat(out, ignore_index=True)
+    df.loc[df.sd < 0, "sd"] = np.nan
     return df

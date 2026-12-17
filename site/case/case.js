@@ -44,6 +44,12 @@ function lead() {
     (c.upper ? ` 극단을 만든 한반도·일본 상층 기압능은 ${c.upper.ridge.n}개 해 중 ${c.upper.ridge.rank}위(${sg(c.upper.ridge.sigma)}σ)였지만, 과거 이 기압능과 11월 Niño3.4의 상관은 r = ${sg(c.upper.ridge.r_nino, 2)}${Math.abs(c.upper.ridge.r_nino) < 0.29 ? "로 유의하지 않아 엘니뇨만으로는 설명되지 않는다(대기 내부 변동의 몫이 크다)" : "로 유의하다"}.</p>` : "</p>"));
   if (S.rg) { const R = S.rg, st = R.structure, p = R.attribution.plus, fc = (k) => p.factors.find((x) => x.factor === k);
     parts.push(`<p><b>500 hPa 기압능이 머문 이유</b>: 지상 기압은 평년과 같은데(${sg(st.msl, 1)} hPa) 대기층이 따뜻해져(850 hPa ${sg(st.t850, 1)}℃) 500 hPa가 ${sg(st.z500, 0)} m 높아진 상층 온난 기압능이었고, 그 ${f(100 * st.eddy / st.z500)}%가 한 곳에 멈춘 파동 성분이다. 다중회귀로 엘니뇨 ${sg(fc("nino34").contribution, 0)} m, 유럽에서 아시아 제트를 따라 온 상류 로스비파 ${sg(fc("precursor").contribution, 0)} m, 극소용돌이 약화 ${sg(fc("pv").contribution, 0)} m, 나머지 ${sg(p.residual, 0)} m는 비의 잠열·온난 이류 같은 국지 되먹임과 날씨 변동이다(교차검증 R² ${f(p.r2_cv, 2)}). 아래 ‘500 hPa 기압능’ 절 참고.</p>`); }
+  if (S.ex) { const E = S.ex, N = E.national, rec = E.dec_records || [], rc = (v) => rec.filter((x) => x.var === v).length, nn = (k) => N[k] || {};
+    const sn = E.snow && E.snow.gangwon && E.snow.gangwon[0];
+    parts.push(`<p><b>지점 극값</b>: 전국 ${N.n_stations}개 지점 평균기온 ${f(nn("ta_mean").value, 1)}℃(평년 ${f(nn("ta_mean").normal, 1)}℃)·강수량 ${f(nn("rn_sum").value, 0)} mm·흐린 날 ${f(nn("cloudy_sum").value, 1)}일·일조 ${f(nn("ss_sum").value, 0)}시간${(() => { const rs = [nn("ta_mean").rank, nn("rn_sum").rank, nn("cloudy_sum").rank, nn("ss_sum").rank]; return rs.every((x) => x === 1) ? `이 모두 ${nn("ta_mean").n}개 해 중 1위(일조는 적은 순)였다` : `이 ${nn("ta_mean").n}개 해 중 각각 ${rs.join("·")}위(일조는 적은 순)였다`; })()}. 12월 일최고기온 ${rc("tx")}곳, 일최저기온(높은 쪽) ${rc("tn")}곳, 일강수량 ${rc("rn")}곳이 1973년 이후 12월 기록을 넘었다.` +
+      (sn ? ` 강원 영동 산간은 북고남저 기압 배치의 동풍에 0℃ 고도가 산 높이 아래로 내려가며 비가 눈으로 바뀌었고, 적설 관측망 최대 적설은 ${sn.name} ${f(sn.sd, 1)} cm(${+sn.time.slice(5, 7)}월 ${+sn.time.slice(8, 10)}일 ${sn.time.slice(11, 13)}시 KST)였다.` : "") + ` 아래 ‘지점별 극값’ 절 참고.</p>`); }
+  if (S.rg && S.rg.jet) { const j = S.rg.jet, st = S.rg.strat, c = st.composite;
+    parts.push(`<p><b>제트·성층권</b>: 250 hPa 제트 중심이 ${f(j.centroid, 1)}°N로 평년(${f(j.centroid_clim, 1)}°N)보다 북쪽(${j.n}개 해 중 1위)에 있어 기압능 북쪽 서풍이 강하고(${sg(j.north, 1)} m/s) 남쪽 아열대 제트가 약했다(${sg(j.south, 1)} m/s): 기압능과 한 몸인 변화다. 성층권에서는 ${st.onset.slice(5).replace("-", ".")} 주요 SSW가 탐지됐고 그 신호가 100 hPa(${sg(st.pch_window["100"], 1)}σ)까지 내려왔지만, 과거 SSW 뒤 같은 경과일 기압능은 평균 ${sg(c.mean, 0)} m여서 올해 ${sg(S.rg.structure.z500, 0)} m의 일부를 거드는 배경이다.</p>`); }
   if (S.r) parts.push(`<p>12월 6일 제주 우박: 이중편파 레이더의 지상우박 셀이 12:50~13:40 고산→성산으로 시속 약 ${S.r.steering ? S.r.steering.cell_kmh : "–"} km로 지나가며 남부 육지 약 <b>${f(S.r.estimate.central)} km²</b>(범위 ${f(S.r.estimate.low)}~${f(S.r.estimate.high)} km², 본섬의 ${f(S.r.estimate.frac_island)}%)를 쓸고 갔다.</p>`);
   $("lead").innerHTML = parts.join("");
 }
@@ -67,7 +73,7 @@ function tiles() {
   $("chain").innerHTML = c.chain.map((x) => `<div class="link ${x.ok ? "y" : "n"}"><div class="t">${x.title}</div><div class="v">${x.value}</div><span class="ok">${x.ok ? "확인" : "기준 미달"}</span></div>`).join("");
   const li = (id, a) => ($(id).innerHTML = (a || []).map((x) => `<li>${x}</li>`).join(""));
   li("sObs", c.sentences.obs); li("sMoist", c.sentences.moist); li("sCirc", c.sentences.circ); li("sHail", c.sentences.hail); li("sFac", c.sentences.factor);
-  $("meta").textContent = `관측 ${o.start}~${o.end} · ERA5 ~${c.sources.era5_end.replace("T", " ")} UTC, IFS ~${c.sources.ifs_end.replace("T", " ")} UTC`;
+  $("meta").textContent = `관측 ${o.start}~${o.end} · ERA5 ~${c.sources.era5_end.replace("T", " ")} UTC` + (c.sources.ifs_start ? `, IFS ~${c.sources.ifs_end.replace("T", " ")} UTC` : " (전 기간 ERA5)");
   $("gen").textContent = `생성 ${c.generated}`;
 }
 
@@ -153,7 +159,7 @@ function mapDraw(canvas, o) {
   const W = Math.round(cssW * dpr), H = Math.round(cssW * proj.aspect * dpr); canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext("2d"), img = ctx.createImageData(W, H), px = img.data, st = 2;
   for (let y = 0; y < H; y += st) for (let x = 0; x < W; x += st) {
-    const [la, lo] = proj.inv(x, y, W, H), v = V.sample(o.grid, la, lo, false);
+    const [la, lo] = proj.inv(x, y, W, H), v = o.grid ? V.sample(o.grid, la, lo, false) : NaN;
     let c = V.isDark() ? [44, 44, 44] : [232, 232, 230];
     if (Number.isFinite(v)) c = o.kind === "seq" ? seqColor(Math.floor((v - (o.vmin || 0)) / (o.vmax - (o.vmin || 0)) * 8) / 8)
       : V.divColor(Math.round(v / o.vmax * 5) / 5, o.reverse);
@@ -165,12 +171,12 @@ function mapDraw(canvas, o) {
   ctx.strokeStyle = V.isDark() ? "rgba(235,235,235,.8)" : "rgba(30,30,30,.8)"; ctx.lineWidth = dpr * 0.8;
   const in50 = (lo, la) => lo >= 85.5 && lo <= 164.5 && la >= 10.5 && la <= 61.5;
   for (const [key, lines] of [["50m", S.coast["50m"]], ["110m", S.coast["110m"]]]) for (const ln of lines) {
-    ctx.beginPath(); let pen = false;
+    ctx.beginPath(); let pen = false, px0 = 0;
     for (let i = 0; i < ln.length; i += 2) {
       let lo = ln[i]; const la = ln[i + 1]; if (lo < 0) lo += 360;
       if (key === "110m" && in50(lo, la)) { pen = false; continue; }
       if (lo < o.box[2] - 2 || lo > o.box[3] + 2 || la < o.box[0] - 2 || la > o.box[1] + 2) { pen = false; continue; }
-      const [x, y] = P(la, lo); pen ? ctx.lineTo(x, y) : ctx.moveTo(x, y); pen = true;
+      const [x, y] = P(la, lo); if (pen && Math.abs(x - px0) > W / 3) pen = false; pen ? ctx.lineTo(x, y) : ctx.moveTo(x, y); pen = true; px0 = x;
     }
     ctx.stroke();
   }
@@ -191,6 +197,10 @@ function mapDraw(canvas, o) {
       const a = Math.atan2(dy, dx), h = 3.5 * dpr; ctx.beginPath(); ctx.moveTo(x0 + dx, y0 + dy);
       ctx.lineTo(x0 + dx - h * Math.cos(a - 0.45), y0 + dy - h * Math.sin(a - 0.45)); ctx.lineTo(x0 + dx - h * Math.cos(a + 0.45), y0 + dy - h * Math.sin(a + 0.45)); ctx.fill();
     }
+  }
+  for (const ln of o.lines || []) {
+    ctx.strokeStyle = ln.color || (V.isDark() ? "#fff" : "#111"); ctx.lineWidth = (ln.width || 2) * dpr; ctx.setLineDash(ln.dash ? ln.dash.map((d) => d * dpr) : []);
+    ctx.beginPath(); ln.pts.forEach(([la, lo], i) => { const [x, y] = P(la, lo); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); ctx.setLineDash([]);
   }
   for (const p of o.points || []) {
     const [x, y] = P(p.lat, p.lon); ctx.beginPath(); ctx.arc(x, y, p.r * dpr, 0, 7); ctx.fillStyle = p.fill; ctx.fill();
@@ -538,15 +548,214 @@ function ridge() {
   $("sRidge").innerHTML = R.sentences.map((x) => `<li>${x}</li>`).join("");
 }
 
-function drawAll() { tiles(); lead(); dailyChart(); yearChart(); seriesCharts(); drawMaps(); synthesis(); factors(); tables(); radar(); ridge(); }
+// ---------------------------------------------------------------- 지점 극값 (../data/case/extremes.json)
+const EX = { k: "ta_mean" };
+const RANKC = [[1, "#b2182b", "1위"], [3, "#ef8a62", "2~3위"], [10, "#fddbc7", "4~10위"], [1e9, "#bdbdbd", "11위 밖"]];
+const rankColor = (r) => RANKC.find(([m]) => r <= m)[1];
+const md = (d) => `${+d.slice(5, 7)}.${+d.slice(8, 10)}`;
+function yearBars(box, series, cur, title, unit, nd = 1) {
+  const W = 640, H = 230, m = { l: 44, r: 10, t: 24, b: 24 };
+  const { s, tip } = svg(box, W, H, title);
+  const vals = series.map((x) => x.v), lo = Math.min(0, ...vals), hi = Math.max(...vals) * 1.08, bw = (W - m.l - m.r) / series.length;
+  const X = (i) => m.l + (i + 0.5) * bw, Y = (v) => m.t + (hi - v) / (hi - lo || 1) * (H - m.t - m.b);
+  for (const t of V.ticks(lo, hi, 5)) { V.el("line", { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: t === 0 ? "var(--ink-3)" : "var(--grid)" }, s); V.el("text", { x: m.l - 6, y: Y(t) + 4, "text-anchor": "end" }, s).textContent = V.fmt(t); }
+  series.forEach((y, i) => {
+    const r = V.el("rect", { x: X(i) - bw * 0.38, y: Y(Math.max(0, y.v)), width: bw * 0.76, height: Math.max(Math.abs(Y(y.v) - Y(0)), 0.5), fill: y.year === cur ? "var(--warm)" : "var(--ink-3)", opacity: y.year === cur ? 1 : 0.7 }, s);
+    r.addEventListener("pointermove", (ev) => showTip(tip, s, ev, `<b>${y.year}년</b> ${f(y.v, nd)} ${unit}`)); r.addEventListener("pointerleave", () => (tip.style.display = "none"));
+    if (y.year % 10 === 0 || y.year === cur) V.el("text", { x: X(i), y: H - 6, "text-anchor": "middle" }, s).textContent = y.year;
+  });
+  V.el("text", { x: m.l, y: 13, class: "t-title" }, s).textContent = title;
+}
+function extremes() {
+  const E = S.ex; if (!E) return;
+  $("extSec").hidden = false;
+  const N = E.national, cur = +E.end.slice(0, 4), rec = E.dec_records || [];
+  $("exSpan").textContent = `(${md(E.start)}~${md(E.end)}, 기상청 ASOS 1973년~ · 같은 날짜 ${E.n_days}일 창)`;
+  const nt = (k) => N[k] || {};
+  const recN = (v) => rec.filter((x) => x.var === v).length;
+  const sn = E.snow, gw = sn && sn.gangwon && sn.gangwon[0];
+  const T = [
+    ["전국 평균기온", `${f(nt("ta_mean").value, 1)}℃`, `평년 ${f(nt("ta_mean").normal, 1)}℃ · ${nt("ta_mean").n}개 해 중 ${nt("ta_mean").rank}위`, "pos"],
+    ["전국 강수량", `${f(nt("rn_sum").value, 0)} mm`, `평년 ${f(nt("rn_sum").normal, 0)} mm · ${nt("rn_sum").n}개 해 중 ${nt("rn_sum").rank}위`, "pos"],
+    ["강수일 (1 mm 이상)", `${f(nt("wet_sum").value, 1)}일`, `평년 ${f(nt("wet_sum").normal, 1)}일 · ${nt("wet_sum").rank}위`, ""],
+    ["흐린 날 (운량 8 이상)", `${f(nt("cloudy_sum").value, 1)}일`, `평년 ${f(nt("cloudy_sum").normal, 1)}일 · ${nt("cloudy_sum").rank}위`, ""],
+    ["일조 합", `${f(nt("ss_sum").value, 0)}시간`, `평년 ${f(nt("ss_sum").normal, 0)}시간 · 적은 순 ${nt("ss_sum").rank}위`, "neg"],
+    ["12월 일최고기온 경신", `${recN("tx")}곳`, `일최저기온(높은 쪽) ${recN("tn")}곳`, "pos"],
+    ["12월 일강수량 경신", `${recN("rn")}곳`, `1시간 강수 ${recN("rn_60m")}곳`, "pos"],
+    ["영동 산간 최대 적설", gw ? `${f(gw.sd, 1)} cm` : "–", gw ? `${gw.name} · ${gw.time.slice(5).replace("T", " ")}` : "적설 관측망 자료 없음", ""],
+  ];
+  $("exTiles").innerHTML = T.map(([k, v, n, cl]) => `<div class="tile"><div class="k">${k}</div><div class="v ${cl}">${v}</div><div class="n">${n}</div></div>`).join("");
+  $("exTabs").innerHTML = "";
+  for (const mt of E.metrics) { if (!N[mt.key]) continue; const b = document.createElement("button"); b.type = "button"; b.textContent = mt.label; b.className = mt.key === EX.k ? "on" : "";
+    b.onclick = () => { EX.k = mt.key; extremes(); }; $("exTabs").appendChild(b); }
+  exMap();
+  // 날마다 전국 평균
+  const D = E.daily, dd = D.map((x) => x.date), band = [{ start: E.start, end: E.end, kind: "sel" }], g = $("exDaily"); g.innerHTML = "";
+  for (const p of [
+    { title: "일평균기온 (℃)", unit: "℃", series: [{ name: "평년", values: D.map((x) => x.ta_n), color: "var(--ink-3)", dash: "5 4" }, { name: "올해", values: D.map((x) => x.ta), color: "var(--warm)" }, { name: "최저", values: D.map((x) => x.tn), color: "var(--s4)", width: 1.4 }], zero: false },
+    { title: "일강수량 (mm)", unit: "mm", series: [{ name: "평년", values: D.map((x) => x.rn_n), color: "var(--ink-3)", dash: "5 4" }, { name: "올해", values: D.map((x) => x.rn), color: "var(--s1)" }] },
+    { title: "평균 운량 (/10)", unit: "/10", series: [{ name: "평년", values: D.map((x) => x.ca_n), color: "var(--ink-3)", dash: "5 4" }, { name: "올해", values: D.map((x) => x.ca), color: "var(--s2)" }] },
+    { title: "일조 시간 (시간)", unit: "시간", series: [{ name: "평년", values: D.map((x) => x.ss_n), color: "var(--ink-3)", dash: "5 4" }, { name: "올해", values: D.map((x) => x.ss), color: "var(--s4)" }] },
+  ]) { const d = document.createElement("div"); d.className = "card chart"; g.appendChild(d); V.lineChart(d, { ...p, dates: dd, bands: band, xticks: dd.filter((_, i) => i % 3 === 0) }); }
+  // 12월 극값 표
+  const groups = {}; rec.forEach((x) => (groups[x.name] ||= []).push(x));
+  let html = `<table><tr><th>요소</th><th>지점</th><th>올해 (날짜)</th><th>종전 12월 최고 (날짜)</th><th>차이</th><th>자료 해 수</th></tr>`;
+  for (const [nm, xs] of Object.entries(groups)) {
+    xs.sort((a, b) => b.value - b.prev - (a.value - a.prev));
+    xs.slice(0, 6).forEach((x, i) => { html += `<tr>${i ? "<td></td>" : `<td><b>${nm}</b><br><span class="small">${xs.length}곳 경신</span></td>`}<td>${x.stn_name}</td><td>${x.value} (${md(x.date)})</td><td>${x.prev} (${x.prev_date.slice(0, 4)}.${md(x.prev_date)})</td><td>${sg(x.value - x.prev, 1)}</td><td>${x.n_years}</td></tr>`; });
+  }
+  $("exRec").innerHTML = rec.length ? html + "</table>" : "<p class='small'>경신한 지점 없음</p>";
+  $("exRecNote").textContent = "요소마다 종전 기록과의 차이가 큰 6곳만 보였다. 12월 25일 이상 관측한 해가 30개 이상인 지점만 셌다. 1973년 이전 기록과 지점 이전은 반영하지 않았다.";
+  // 영동 흐름
+  const Y = E.yeongdong || [], yd = Y.map((x) => x.date), y = $("exYd"); y.innerHTML = "";
+  for (const p of [
+    { title: "영동 앞바다(37.75°N 129°E) 850 hPa 바람 (m/s)", unit: "m/s", series: [{ name: "동서풍(음수 = 동풍)", values: Y.map((x) => x.u850), color: "var(--s1)" }, { name: "남북풍", values: Y.map((x) => x.v850), color: "var(--s2)", width: 1.4 }] },
+    { title: "영동 산간(37.75°N 128.75°E) 0℃ 고도 (m)", unit: "m", nd: 0, series: [{ name: "0℃ 고도", values: Y.map((x) => x.frz), color: "var(--s4)" }, { name: "대관령 높이 약 770 m", values: Y.map(() => 770), color: "var(--ink-3)", dash: "4 3", width: 1 }] },
+    { title: "영동 앞바다 850 hPa 기온 (℃)", unit: "℃", series: [{ name: "850 hPa 기온", values: Y.map((x) => x.t850), color: "var(--warm)" }] },
+    { title: "북쪽(45°N)−남쪽(32°N) 해면기압 차 (hPa, 128°E)", unit: "hPa", series: [{ name: "기압 차", values: Y.map((x) => x.dp), color: "var(--s2)" }] },
+    { title: "영동 산간 ERA5 일강수 (mm)", unit: "mm", series: [{ name: "강수", values: Y.map((x) => x.tp6), color: "var(--s1)" }] },
+  ]) { const d = document.createElement("div"); d.className = "card chart"; y.appendChild(d); V.lineChart(d, { ...p, dates: yd, bands: band, xticks: yd.filter((_, i) => i % 3 === 0) }); }
+  if (sn) {
+    $("exSnow").innerHTML = `<table><tr><th>지점 (강원 영동·산간)</th><th>최대 적설 cm</th><th>시각 (KST)</th></tr>` +
+      sn.gangwon.slice(0, 12).map((x) => `<tr><td>${x.name}</td><td>${f(x.sd, 1)}</td><td>${x.time.slice(5).replace("T", " ")}</td></tr>`).join("") + "</table>";
+    $("exSnowNote").textContent = `기상청 적설 관측망 ${sn.n_stations}개 지점, ${sn.first.slice(5)}~${sn.last.slice(5)} ${sn.n_times}개 시각(3시간 간격)의 적설 깊이 최댓값. 1 cm 이상 쌓인 곳 ${sn.n_snow}곳.`;
+  } else { $("exSnow").innerHTML = ""; $("exSnowNote").textContent = "적설 관측망 자료를 받지 못했다. ASOS 일자료의 적설 칸은 많은 지점에서 비어 있다."; }
+  $("sExt").innerHTML = E.sentences.map((x) => `<li>${x}</li>`).join("");
+}
+function exMap() {
+  const E = S.ex, k = EX.k, mt = E.metrics.find((x) => x.key === k), N = E.national[k];
+  const st = E.stations.filter((x) => Number.isFinite(x[`${k}_rank`])).sort((a, b) => b[`${k}_rank`] - a[`${k}_rank`]);
+  mapDraw($("exMap"), { grid: null, box: KR, kind: "div", vmax: 1, points: st.map((x) => ({ lat: x.lat, lon: x.lon, r: 5.5, fill: rankColor(x[`${k}_rank`]), stroke: "#333", lw: 0.6 })) });
+  $("exLegend").innerHTML = RANKC.map(([, c, l]) => `<span class="lg"><i style="background:${c}"></i>${l}</span>`).join("");
+  const n1 = st.filter((x) => x[`${k}_rank`] === 1).length, n3 = st.filter((x) => x[`${k}_rank`] <= 3).length;
+  $("exNote").innerHTML = `<b>지점별 ${mt.label}: 같은 날짜 창(${md(E.start)}~${md(E.end)}) 순위</b>${mt.high ? "" : " (적은 순)"}. ${st.length}개 지점 중 1위 ${n1}곳, 3위 안 ${n3}곳. 30개 해 이상, 창 날짜 90% 이상 관측한 해만 비교했다.`;
+  V.hover($("exMap"), $("exTip"), (la, lo) => {
+    let b = null, bd = 0.09; for (const x of st) { const d = (x.lat - la) ** 2 + (x.lon - lo) ** 2; if (d < bd) { bd = d; b = x; } }
+    return b ? `<b>${b.name}</b><br>${mt.label} ${f(b[k], 1)} ${mt.unit}<br>${b[`${k}_n`]}개 해 중 ${b[`${k}_rank`]}위<br>종전 ${mt.high ? "최고" : "최저"} ${f(b[`${k}_prev`], 1)} (${b[`${k}_prev_year`]}년)` : null;
+  });
+  if (N) { yearBars($("exYears"), N.series, +E.end.slice(0, 4), `전국 ${E.national.n_stations}개 지점 평균 ${mt.label} (${mt.unit}), 해마다 같은 날짜 창`, mt.unit);
+    $("exYearsNote").textContent = `올해 ${f(N.value, 1)} ${mt.unit}, 평년(1991~2020) ${f(N.normal, 1)} ${mt.unit}. ${N.n}개 해 중 ${mt.high ? "" : "적은 순 "}${N.rank}위, 종전 ${mt.high ? "최고" : "최저"} ${N.prev.year}년 ${f(N.prev.v, 1)}. 지점 묶음은 40개 해 이상 자료가 있는 곳으로 고정했다.`; }
+}
+
+// ---------------------------------------------------------------- 제트·성층권 (ridge.json의 jet, strat)
+const UP = { st: "z10a" };
+function upper() {
+  const R = S.rg; if (!R || !R.jet) return;
+  const j = R.jet, st = R.strat, c = st.composite, pw = st.pch_window;
+  const T = [
+    ["제트 중심 위도", `${f(j.centroid, 1)}°N`, `평년 ${f(j.centroid_clim, 1)}°N · ${j.n}개 해 중 북쪽 순 ${j.centroid_rank_north}위`, "pos"],
+    ["기압능 북쪽 서풍 (45~55°N)", sg(j.north, 1, " m/s"), `강한 순 ${j.north_rank}위 · 기압능과 r = ${sg(j.r_ridge_north, 2)}`, "pos"],
+    ["남쪽 아열대 제트 (25~35°N)", sg(j.south, 1, " m/s"), `약한 순 ${j.south_rank_low}위 · 기압능과 r = ${sg(j.r_ridge_south, 2)}`, "neg"],
+    ["제트 최대 풍속", `${f(j.core)} m/s`, `평년 ${f(j.core_clim)} m/s · 강한 순 ${j.core_rank}위`, ""],
+    ["SSW (자료 탐지)", st.onset.slice(5).replace("-", "."), `${st.kind === "major" ? "주요" : "약한"} · ${st.vortex} · 기간은 ${st.lag[0]}~${st.lag[1]}일 뒤`, ""],
+    ["10 hPa 60°N 동서풍", `${f(st.u1060_window)} m/s`, `평년 ${f(st.u1060_clim)} m/s: 극소용돌이 회복`, ""],
+    ["극관 고도 100 hPa", sg(pw["100"], 1, "σ"), `10 hPa ${sg(pw["10"], 1)}σ · 500 hPa ${sg(pw["500"], 1)}σ`, ""],
+    ["과거 SSW 뒤 같은 경과일", sg(c.mean, 0, " m"), `90% ${sg(c.ci[0], 0)}~${sg(c.ci[1], 0)} m · ${c.n}건 · 올해 ${sg(R.structure.z500, 0)} m`, ""],
+  ];
+  $("upTiles").innerHTML = T.map(([k, v, n, cl]) => `<div class="tile"><div class="k">${k}</div><div class="v ${cl}">${v}</div><div class="n">${n}</div></div>`).join("");
+  // 250 hPa 동서풍 편차 + 제트 축
+  const ink = V.isDark() ? "#fff" : "#111", JB = [15, 69, 90, 180];
+  mapDraw($("jetMap"), { grid: RG.G.u250a, box: JB, kind: "div", vmax: 30, boxes: [R.structure.box],
+    lines: [{ pts: j.axis_clim.map((p) => [p.lat, p.lon]), color: ink, dash: [5, 4], width: 1.6 }, { pts: j.axis_now.map((p) => [p.lat, p.lon]), color: ink, width: 2.6 }],
+    points: [{ lat: 37.5, lon: 127, r: 3.2, fill: ink }] });
+  legendBar($("jetLegend"), { kind: "div", vmax: 30, unit: "m/s" });
+  $("jetNote").innerHTML = "<b>250 hPa 동서풍 편차(색)와 제트 축(실선: 올해, 점선: 평년, 경도마다 최대 풍속 위도)</b><br>빨강: 서풍이 평년보다 강함, 파랑: 약함. 점선 상자: 기압능 지수 영역.";
+  const U = RG.G.u250;
+  V.hover($("jetMap"), $("jetTip"), (la, lo) => { const a = V.sample(RG.G.u250a, la, lo, false), u = V.sample(U, la, lo, false);
+    return Number.isFinite(a) ? `${V.llText(la, lo)}<br>동서풍 <b>${f(u, 0)} m/s</b> (편차 ${sg(a, 0)})` : null; });
+  const pf = j.profile, lab = pf.map((p) => `${p.lat}°N`);
+  V.lineChart($("jetProf"), { title: "120~145°E 평균 250 hPa 동서풍의 위도 분포 (m/s)", unit: "m/s", dates: lab, xticks: ["15°N", "30°N", "45°N", "60°N"],
+    bands: [{ start: "25.5°N", end: "34.5°N", kind: "ssw" }, { start: "45°N", end: "55.5°N", kind: "block" }], height: 220,
+    series: [{ name: "평년", values: pf.map((p) => p.clim), color: "var(--ink-3)", dash: "5 4" }, { name: "올해", values: pf.map((p) => p.now), color: "var(--warm)", width: 2.6 }] });
+  $("jetProfNote").innerHTML = `보라 띠: 남쪽 25~35°N(아열대 제트 자리), 주황 띠: 북쪽 45~55°N(기압능 북쪽 가장자리). 평년엔 ${f(j.axis_lat_clim, 1)}°N 부근에 하나로 모인 제트가 올해는 30 m/s 넘는 바람이 남북으로 퍼지며 중심(풍속 가중 위도)이 ${f(j.centroid, 1)}°N로 올라갔다. 해마다 같은 날짜 창에서 기압능 지수와 북쪽 서풍 상관 ${sg(j.r_ridge_north, 2)}, 남쪽과 ${sg(j.r_ridge_south, 2)}.`;
+  // 극관 고도 시간-높이 단면
+  const P = st.pch;
+  V.heat($("pchCv"), { levels: P.levels, v: P.v.map((r) => r.map((x) => (x === null ? NaN : x))), vmax: 3, dates: P.dates, marks: [st.onset, R.start], height: 200 });
+  V.legend($("pchLeg"), 3, "σ", false, 13);
+  const cv = $("pchCv"), tip = $("pchTip2");
+  cv.onpointermove = (ev) => { const r = cv.getBoundingClientRect(), k = cv._pick(ev.clientX - r.left, ev.clientY - r.top);
+    if (!k || !k.date) { tip.style.display = "none"; return; }
+    tip.innerHTML = `${k.date} · ${k.level} hPa<br>${sg(k.v, 2, "σ")}`; tip.style.display = "block";
+    tip.style.left = Math.min(ev.clientX - r.left + 12, r.width - tip.offsetWidth - 4) + "px"; tip.style.top = ev.clientY - r.top + 12 + "px"; };
+  cv.onpointerleave = () => (tip.style.display = "none");
+  $("pchNote").innerHTML = `<b>극관(65°N 이북) 고도 표준화 편차의 시간-높이 단면</b> (세로: hPa, 로그 축). 점선: SSW 발생일(${st.onset})과 분석 시작일. 빨강(극 고도 높음 = 극소용돌이 약함)이 위에서 아래로 내려오면 성층권 신호가 대류권에 닿은 것이다. 분석 기간 평균: 10 hPa ${sg(pw["10"], 1)}σ, 100 hPa ${sg(pw["100"], 1)}σ, 500 hPa ${sg(pw["500"], 1)}σ, 1000 hPa ${sg(pw["1000"], 1)}σ.`;
+  // 10 hPa 지도
+  const SM = { z10a: { name: "10 hPa 고도", vmax: 600, unit: "m", t: "10 hPa 고도 편차 (m)" }, t10a: { name: "10 hPa 기온", vmax: 12, unit: "℃", t: "10 hPa 기온 편차 (℃)" } };
+  $("stTabs").innerHTML = "";
+  for (const [k, v] of Object.entries(SM)) { const b = document.createElement("button"); b.type = "button"; b.textContent = v.name; b.className = k === UP.st ? "on" : "";
+    b.onclick = () => { UP.st = k; upper(); }; $("stTabs").appendChild(b); }
+  const o = SM[UP.st], G = RG.G[UP.st];
+  mapDraw($("stMap"), { grid: G, box: [20, 90, 0, 358.5], kind: "div", vmax: o.vmax, boxes: [R.structure.box], points: [{ lat: 37.5, lon: 127, r: 3, fill: ink }] });
+  legendBar($("stLegend"), { kind: "div", vmax: o.vmax, unit: o.unit });
+  V.hover($("stMap"), $("stTip"), (la, lo) => { const v = V.sample(G, la, lo, false); return Number.isFinite(v) ? `${V.llText(la, lo)}<br><b>${f(v, o.unit === "m" ? 0 : 1)} ${o.unit}</b>` : null; });
+  $("stNote").innerHTML = `<b>분석 기간 평균 ${o.t}</b>, 20°N 이북 0~360°E. 기압능 상자 위 10 hPa 고도 ${sg(st.column.Z10, 0)} m, 기온 ${sg(st.column.T10, 1)}℃.`;
+  sswComp(); colProf();
+  $("sUpper").innerHTML = (R.sentences_upper || []).map((x) => `<li>${x}</li>`).join("");
+}
+function sswComp() {
+  const c = { ...S.rg.strat.composite, now: S.rg.structure.z500 }, v = c.values.slice().sort((a, b) => a - b);
+  const W = 640, H = 200, m = { l: 20, r: 20, t: 26, b: 34 };
+  const { s, tip } = svg($("sswComp"), W, H, "과거 SSW 뒤 기압능");
+  const lo = Math.min(-100, ...v) - 10, hi = Math.max(c.now, ...v) + 10, X = (x) => m.l + (x - lo) / (hi - lo) * (W - m.l - m.r);
+  const y0 = H - m.b;
+  V.el("rect", { x: X(c.ci[0]), y: m.t, width: X(c.ci[1]) - X(c.ci[0]), height: y0 - m.t, fill: "var(--band-sel)" }, s);
+  for (const t of V.ticks(lo, hi, 6)) { V.el("line", { x1: X(t), x2: X(t), y1: m.t, y2: y0, stroke: t === 0 ? "var(--ink-3)" : "var(--grid)" }, s);
+    V.el("text", { x: X(t), y: H - 16, "text-anchor": "middle" }, s).textContent = t; }
+  const bins = {}; v.forEach((x) => { const k = Math.round(x / 12); bins[k] = (bins[k] || 0) + 1;
+    const cy = y0 - 8 - (bins[k] - 1) * 13;
+    const d = V.el("circle", { cx: X(x), cy, r: 5.5, fill: "var(--s2)", opacity: 0.8 }, s);
+    d.addEventListener("pointermove", (ev) => showTip(tip, s, ev, `과거 SSW 한 건: ${sg(x, 0)} m`)); d.addEventListener("pointerleave", () => (tip.style.display = "none")); });
+  V.el("line", { x1: X(c.mean), x2: X(c.mean), y1: m.t, y2: y0, stroke: "var(--s2)", "stroke-width": 2 }, s);
+  V.el("text", { x: X(c.mean) + 4, y: m.t + 12 }, s).textContent = `평균 ${sg(c.mean, 0)}`;
+  V.el("line", { x1: X(c.now), x2: X(c.now), y1: m.t, y2: y0, stroke: "var(--warm)", "stroke-width": 3 }, s);
+  V.el("text", { x: X(c.now) - 4, y: m.t + 12, "text-anchor": "end", fill: "var(--warm)" }, s).textContent = `올해 ${sg(c.now, 0)}`;
+  V.el("text", { x: W / 2, y: H - 2, "text-anchor": "middle" }, s).textContent = "한반도·일본 500 hPa 고도 편차 (m)";
+  V.el("text", { x: m.l, y: 13, class: "t-title" }, s).textContent = `과거 SSW ${c.n}건 뒤 같은 경과일(${S.rg.strat.lag[0]}~${S.rg.strat.lag[1]}일)의 기압능`;
+  $("sswCompNote").innerHTML = `점 하나가 과거 SSW 한 건(발생일 ±60일 안의 올해 SSW는 뺐다). 회색 띠: 평균의 90% 부트스트랩 구간(${sg(c.ci[0], 0)}~${sg(c.ci[1], 0)} m). 양수 비율 ${f(100 * c.frac_pos)}%, 같은 계절 아무 날보다 높을 확률 p = ${f(c.p_higher, 2)}. SSW 뒤 기압능이 조금 강해지는 경향은 있지만 올해 값은 그 분포 밖에 있다.`;
+}
+function colProf() {
+  const k = S.rg.strat.column, z5 = S.rg.structure.z500;
+  V.barChart($("colProf"), [
+    { label: "10 hPa (약 31 km)", value: k.Z10 }, { label: "250 hPa (약 10 km)", value: k.Z250 }, { label: "500 hPa (약 5.5 km)", value: z5, kind: "obs" }, { label: "1000 hPa (지상)", value: k.Z1000, kind: "resid" },
+  ], { title: "기압능 상자 위 고도 편차의 연직 분포 (m)", unit: "m", ml: 150 });
+  let d = $("colProfT"); if (!d) { d = document.createElement("div"); d.className = "chart"; d.id = "colProfT"; $("colProf").after(d); }
+  V.barChart(d, [{ label: "10 hPa", value: k.T10 }, { label: "100 hPa (대류권계면)", value: k.T100 }, { label: "850 hPa", value: k.T850 }],
+    { title: "같은 상자의 기온 편차 (℃)", unit: "℃", ml: 150 });
+  $("colNote").innerHTML = `고도 편차가 지상 ${sg(k.Z1000, 0)} m에서 250 hPa ${sg(k.Z250, 0)} m까지 위로 갈수록 커진다: 대류권 기둥이 따뜻해 부푼 상층 기압능이다. 대류권계면(100 hPa)은 ${sg(k.T100, 1)}℃로 차가워 대류권계면이 높아졌다. 10 hPa 편차 ${sg(k.Z10, 0)} m는 아래 기압능이 위로 뻗은 몫과 성층권 자체 변동이 섞인 값이다.`;
+}
+// ---------------------------------------------------------------- 100일 시계열
+function timeline() {
+  const R = S.rg; if (!R || !R.timeline) return;
+  const t = R.timeline, s = t.series, g = $("tlGrid"); g.innerHTML = "";
+  $("tlSpan").textContent = `(${t.dates[0]} ~ ${t.dates[t.dates.length - 1]})`;
+  const one = (k, color, extra = {}) => ({ name: s[k].label.replace(/ \(.*\)$/, ""), values: s[k].v.map((x) => (x === null ? NaN : x)), color, ...extra });
+  const P = [
+    { title: s.ridge.label, series: [one("ridge", "var(--warm)")], unit: "m", nd: 0 },
+    { title: s.korea_t.label, series: [one("korea_t", "var(--warm)")], unit: "℃" },
+    { title: s.korea_p.label, series: [one("korea_p", "var(--s1)")], unit: "mm/일" },
+    { title: s.ea_jet.label, series: [one("ea_jet", "var(--s4)")], unit: "m/s" },
+    { title: `${s.nino34.label} · ${s.phil_sea.label}`, series: [one("nino34", "var(--warm)"), one("phil_sea", "var(--s1)")], unit: "" },
+    { title: s.ural.label, series: [one("ural", "var(--s2)")], unit: "m", nd: 0 },
+    { title: "대서양·유라시아 원격상관 (σ)", series: [one("nao", "var(--s1)"), one("scand", "var(--s2)"), one("ao", "var(--s4)")], unit: "σ" },
+    { title: s.vt100_anom.label, series: [one("vt100_anom", "var(--s2)")], unit: "K·m/s" },
+    { title: s.u1060.label, series: [one("u1060", "var(--s4)"), { name: "평년", values: s.u1060.clim, color: "var(--ink-3)", dash: "5 4" }], unit: "m/s" },
+    { title: "극관 고도 표준화 편차 (σ)", series: [one("pch10", "var(--s2)", { name: "10 hPa" }), one("pch100", "var(--s4)", { name: "100 hPa" }), one("pch500", "var(--warm)", { name: "500 hPa" })], unit: "σ" },
+  ];
+  for (const p of P) { const d = document.createElement("div"); d.className = "card chart"; g.appendChild(d);
+    V.lineChart(d, { ...p, dates: t.dates, bands: [{ start: R.start, end: R.end, kind: "sel" }], marks: R.strat ? [{ date: R.strat.onset, label: "SSW" }] : [] }); }
+  $("sTimeline").innerHTML = (R.sentences_timeline || []).map((x) => `<li>${x}</li>`).join("");
+}
+
+function drawAll() { tiles(); lead(); dailyChart(); yearChart(); seriesCharts(); drawMaps(); synthesis(); factors(); tables(); radar(); extremes(); ridge(); upper(); timeline(); }
 (async () => {
   try {
     [S.c, S.m, S.coast, S.r] = await Promise.all([getJSON("../data/case/case.json"), getJSON("../data/case/maps.json"), getJSON("../data/coast.json"),
       getJSON("../data/case/radar_hail.json").catch(() => null)]);
     for (const [k, g] of Object.entries(S.m)) S.G[k] = V.decode(g);
     S.rg = await getJSON("../data/case/ridge.json").catch(() => null);
+    S.ex = await getJSON("../data/case/extremes.json").catch(() => null);
     if (S.rg) for (const [k, g] of Object.entries(S.rg.grids)) RG.G[k] = V.decode(g);
     drawAll();
-    let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { drawMaps(); radar(); if (S.rg) { ridgeMaps(); ridgeHov(); } }, 200); });
+    let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { drawMaps(); radar(); if (S.rg) { ridgeMaps(); ridgeHov(); upper(); } if (S.ex) exMap(); }, 200); });
   } catch (e) { console.error(e); $("meta").textContent = "자료를 불러오지 못했습니다: " + e.message; }
 })();
