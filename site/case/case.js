@@ -42,6 +42,8 @@ function lead() {
     (mj ? `; MJO는 평균 진폭 ${f(mj.window_mean_amp, 2)}로 ${mj.window_mean_amp >= 1 ? "활발했고" : "약해"} 기대 몫 ${sg(mj.expected_rn)} mm` : "") +
     `. 11월 인자 회귀의 교차검증 R²는 ${f(rr.r2_cv, 2)}` + (rr.r2_cv < 0.3 ? "로 낮다: 느린 기후인자는 비가 오기 쉬운 배경을 만들 뿐이다." : ".") +
     (c.upper ? ` 극단을 만든 한반도·일본 상층 기압능은 ${c.upper.ridge.n}개 해 중 ${c.upper.ridge.rank}위(${sg(c.upper.ridge.sigma)}σ)였지만, 과거 이 기압능과 11월 Niño3.4의 상관은 r = ${sg(c.upper.ridge.r_nino, 2)}${Math.abs(c.upper.ridge.r_nino) < 0.29 ? "로 유의하지 않아 엘니뇨만으로는 설명되지 않는다(대기 내부 변동의 몫이 크다)" : "로 유의하다"}.</p>` : "</p>"));
+  if (S.rg) { const R = S.rg, st = R.structure, p = R.attribution.plus, fc = (k) => p.factors.find((x) => x.factor === k);
+    parts.push(`<p><b>500 hPa 기압능이 머문 이유</b>: 지상 기압은 평년과 같은데(${sg(st.msl, 1)} hPa) 대기층이 따뜻해져(850 hPa ${sg(st.t850, 1)}℃) 500 hPa가 ${sg(st.z500, 0)} m 높아진 상층 온난 기압능이었고, 그 ${f(100 * st.eddy / st.z500)}%가 한 곳에 멈춘 파동 성분이다. 다중회귀로 엘니뇨 ${sg(fc("nino34").contribution, 0)} m, 유럽에서 아시아 제트를 따라 온 상류 로스비파 ${sg(fc("precursor").contribution, 0)} m, 극소용돌이 약화 ${sg(fc("pv").contribution, 0)} m, 나머지 ${sg(p.residual, 0)} m는 비의 잠열·온난 이류 같은 국지 되먹임과 날씨 변동이다(교차검증 R² ${f(p.r2_cv, 2)}). 아래 ‘500 hPa 기압능’ 절 참고.</p>`); }
   if (S.r) parts.push(`<p>12월 6일 제주 우박: 이중편파 레이더의 지상우박 셀이 12:50~13:40 고산→성산으로 시속 약 ${S.r.steering ? S.r.steering.cell_kmh : "–"} km로 지나가며 남부 육지 약 <b>${f(S.r.estimate.central)} km²</b>(범위 ${f(S.r.estimate.low)}~${f(S.r.estimate.high)} km², 본섬의 ${f(S.r.estimate.frac_island)}%)를 쓸고 갔다.</p>`);
   $("lead").innerHTML = parts.join("");
 }
@@ -409,13 +411,142 @@ function radar() {
     `토지 피복: ESA WorldCover 10 m(2021, v200)을 30 m 간격으로 표본 추출해 띠 안 구성비를 구했다. 12월 5일 20~21시 남부지방 화면에서는 지상우박(검정) 영역이 거의 보이지 않고 전남 서부~광주·전북 남부에 우박가능 셀이 서남서→동북동으로 지나갔다(면적은 계산하지 않음).`;
 }
 
-function drawAll() { tiles(); lead(); dailyChart(); yearChart(); seriesCharts(); drawMaps(); synthesis(); factors(); tables(); radar(); }
+
+// ---------------------------------------------------------------- 500 hPa 기압능 원인 (../data/case/ridge.json)
+const RG = { tab: "wave", lag: 6, G: {} };
+const NHB = [10, 80, 0, 240];
+const RG_MAPS = {
+  wave: { name: "파동열·엘니뇨",
+    L: () => ({ g: "z500a", vmax: 150, unit: "m", vec: { u: "waf_x", v: "waf_y", step: 6, min: 8 }, title: "관측: 500 hPa 고도 편차(색)·250 hPa 파동활동 플럭스(화살표, Takaya-Nakamura)" }),
+    R: () => ({ g: "enso_z500", vmax: 150, unit: "m", t: "enso_z500_t", title: `엘니뇨 기대: 같은 날짜 창 Z500을 (연도, 11월 Niño3.4)로 회귀한 기울기 × ${sg(S.rg.background.nino_now, 1)}℃ (동아시아 공간상관 ${sg(S.rg.background.pc_enso_ea, 2)})` }) },
+  lag: { name: "과거 전형 vs 올해 (시차)", lag: true,
+    L: () => ({ g: `lag${RG.lag}_reg`, vmax: 40, unit: "m/σ", title: `과거 47년 겨울(11.15~1.15): 기압능 지수 1σ일 때 ${RG.lag}일 앞선 500 hPa 고도 편차 (지연 회귀)` }),
+    R: () => { const pc = S.rg.wave.pattern_corr.find((x) => x.lag === RG.lag);
+      return { g: `lag${RG.lag}_now`, vmax: 150, unit: "m", title: `올해: 창(${S.rg.start.slice(5)}~${S.rg.end.slice(5)})보다 ${RG.lag}일 앞선 500 hPa 고도 편차 — 왼쪽과 공간상관 ${sg(pc.pc_dom, 2)} (유럽~중앙아시아 ${sg(pc.pc_up, 2)})` }; } },
+  bg: { name: "장기 추세",
+    L: () => ({ g: "trend_z500", vmax: 80, unit: "m", title: "장기 추세 몫: 같은 날짜 창 Z500의 연도 기울기 × (2026 − 2005.5)" }),
+    R: () => ({ g: "z500a", vmax: 150, unit: "m", title: "관측: 500 hPa 고도 편차 (비교용)" }) },
+  local: { name: "국지: 비·바다",
+    L: () => ({ g: "tpa", vmax: 6, unit: "mm/일", reverse: true, title: "강수 편차 (mm/일): 응결 잠열이 기둥을 데운다" }),
+    R: () => ({ g: "ssta", vmax: 3, unit: "℃", title: "해수면온도 편차 (℃)" }) },
+};
+function ridgeMaps() {
+  $("rgTabs").innerHTML = "";
+  for (const [k, v] of Object.entries(RG_MAPS)) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = v.name; b.className = k === RG.tab ? "on" : "";
+    b.onclick = () => { RG.tab = k; ridgeMaps(); }; $("rgTabs").appendChild(b);
+  }
+  const M = RG_MAPS[RG.tab];
+  $("rgLag").innerHTML = "";
+  if (M.lag) for (const k of S.rg.wave.lags) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = k ? `${k}일 앞` : "같은 날"; b.className = k === RG.lag ? "on" : "";
+    b.onclick = () => { RG.lag = k; ridgeMaps(); }; $("rgLag").appendChild(b);
+  }
+  const ridgeBox = S.rg.structure.box;
+  [[M.L(), "rgMap", "rgLegend", "rgNote", "rgTip"], [M.R(), "rgMap2", "rgLegend2", "rgNote2", "rgTip2"]].forEach(([o, cid, lid, nid, tid]) => {
+    const G = RG.G[o.g];
+    const vec = o.vec ? { u: RG.G[o.vec.u], v: RG.G[o.vec.v], step: o.vec.step, min: o.vec.min } : null;
+    const pts = [{ lat: 37.5, lon: 127, r: 3.2, fill: V.isDark() ? "#fff" : "#111" }];
+    mapDraw($(cid), { grid: G, box: NHB, kind: "div", vmax: o.vmax, reverse: o.reverse, vec, points: pts, boxes: [ridgeBox] });
+    legendBar($(lid), { kind: "div", vmax: o.vmax, unit: o.unit, reverse: o.reverse });
+    $(nid).innerHTML = `<b>${o.title}</b>` + (o.t ? "<br>마우스를 올리면 회귀 t값(|t| ≥ 2면 유의)을 함께 보여 준다." : "") + (o.vec ? "<br>화살표는 정체 로스비파 에너지가 흘러가는 방향(크기 8 m²/s² 이상만). 점선 상자: 기압능 지수 영역." : "");
+    const T = o.t ? RG.G[o.t] : null;
+    V.hover($(cid), $(tid), (la, lo) => {
+      const v = V.sample(G, la, lo, false); if (!Number.isFinite(v)) return null;
+      let s = `${V.llText(la, lo)}<br><b>${f(v, o.unit === "m" || o.unit === "m/σ" ? 0 : 1)} ${o.unit}</b>`;
+      if (T) { const t = V.sample(T, la, lo, false); if (Number.isFinite(t)) s += `<br>t = ${f(t, 1)}${Math.abs(t) >= 2 ? " (유의)" : ""}`; }
+      return s;
+    });
+  });
+}
+function ridgeHov() {
+  const h = S.rg.hov.v250, cv = $("rgHov"), dpr = Math.min(window.devicePixelRatio || 1, 2), cssW = cv.clientWidth || 360, cssH = Math.round(cssW * 0.78);
+  cv.width = cssW * dpr; cv.height = cssH * dpr; cv.style.height = cssH + "px";
+  const ctx = cv.getContext("2d"), ml = 44 * dpr, mb = 20 * dpr, mt = 18 * dpr, W = cv.width - ml - 6 * dpr, H = cv.height - mb - mt;
+  const nt = h.times.length, nx = h.lon.length, vmax = 10;
+  ctx.fillStyle = V.css("--bg") || "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+  for (let i = 0; i < nt; i++) for (let j = 0; j < nx; j++) {
+    const v = h.v[i][j] * h.scale, [r, g, b] = V.divColor(Math.round(v / vmax * 5) / 5);
+    ctx.fillStyle = `rgb(${r},${g},${b})`; ctx.fillRect(ml + j / nx * W, mt + i / nt * H, W / nx + 1, H / nt + 1);
+  }
+  const X = (lo) => ml + (lo - h.lon[0]) / (h.lon[nx - 1] - h.lon[0]) * W, Y = (i) => mt + i / nt * H;
+  ctx.strokeStyle = V.css("--ink"); ctx.lineWidth = dpr; ctx.setLineDash([4 * dpr, 3 * dpr]);
+  const b = S.rg.structure.box, i0 = h.times.indexOf(S.rg.start), i1 = h.times.indexOf(S.rg.end);
+  ctx.strokeRect(X(b[2]), Y(i0), X(b[3]) - X(b[2]), Y(i1 + 1) - Y(i0)); ctx.setLineDash([]);
+  ctx.fillStyle = V.css("--ink-2"); ctx.font = `${11 * dpr}px sans-serif`; ctx.textAlign = "center";
+  for (const lo of [0, 30, 60, 90, 120, 150, 180, 210, 240]) ctx.fillText(lo <= 180 ? `${lo}°E` : `${360 - lo}°W`, X(lo), cv.height - 5 * dpr);
+  ctx.textAlign = "right";
+  h.times.forEach((t, i) => { if (i % 4 === 0 || t === S.rg.start) ctx.fillText(`${+t.slice(5, 7)}.${+t.slice(8)}`, ml - 4 * dpr, Y(i) + 9 * dpr); });
+  ctx.textAlign = "left"; ctx.fillStyle = V.css("--ink"); ctx.fillText("250 hPa 남북풍 편차 (35~50°N 평균, 5일 이동평균, m/s)", ml, 13 * dpr);
+  cv._inv = (cx, cy) => { const j = Math.floor((cx * dpr - ml) / W * nx), i = Math.floor((cy * dpr - mt) / H * nt); return i >= 0 && i < nt && j >= 0 && j < nx ? [i, j] : null; };
+  V.hover(cv, $("rgHovTip"), (i, j) => `${h.times[i]} · ${h.lon[j]}°E<br><b>${f(h.v[i][j] * h.scale, 1)} m/s</b>`);
+  legendBar($("rgHovLegend"), { kind: "div", vmax, unit: "m/s" });
+  $("rgHovNote").innerHTML = "<b>시간-경도 단면</b>: 빨강(남풍)·파랑(북풍)이 번갈아 늘어선 줄이 로스비파 묶음이다. 5일 이동평균으로 하루하루 지나가는 저기압은 걸렀다. 세로로 곧게 선 줄은 제자리에 멈춘 파동, 오른쪽 아래로 이어지는 띠는 동쪽으로 전해지는 파동 에너지다. 점선 상자: 기압능 영역·기간.";
+}
+function ridgeYears() {
+  const ys = S.rg.history.years, cur = +S.rg.end.slice(0, 4), en = new Set(S.c.enso.el_nino_years);
+  const W = 640, H = 240, m = { l: 40, r: 10, t: 24, b: 24 };
+  const { s, tip } = svg($("rgYears"), W, H, "해마다 같은 날짜 기압능 지수");
+  const lo = Math.min(0, ...ys.map((y) => y.v)) * 1.1, hi = Math.max(...ys.map((y) => y.v)) * 1.08, bw = (W - m.l - m.r) / ys.length;
+  const X = (i) => m.l + (i + 0.5) * bw, Y = (v) => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
+  for (const t of V.ticks(lo, hi, 5)) { V.el("line", { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: t === 0 ? "var(--ink-3)" : "var(--grid)" }, s); V.el("text", { x: m.l - 6, y: Y(t) + 4, "text-anchor": "end" }, s).textContent = t; }
+  ys.forEach((y, i) => {
+    const col = y.year === cur ? "var(--warm)" : en.has(y.year) ? "var(--s2)" : "var(--ink-3)";
+    const r = V.el("rect", { x: X(i) - bw * 0.38, y: Y(Math.max(0, y.v)), width: bw * 0.76, height: Math.max(Math.abs(Y(y.v) - Y(0)), 0.5), fill: col, opacity: y.year === cur ? 1 : 0.75 }, s);
+    r.addEventListener("pointermove", (ev) => showTip(tip, s, ev, `<b>${y.year}년</b> ${sg(y.v, 0)} m${en.has(y.year) ? " (엘니뇨 해)" : ""}`));
+    r.addEventListener("pointerleave", () => (tip.style.display = "none"));
+    if (y.year % 10 === 0 || y.year === cur) V.el("text", { x: X(i), y: H - 6, "text-anchor": "middle" }, s).textContent = y.year;
+  });
+  V.el("text", { x: m.l, y: 13, class: "t-title" }, s).textContent = `해마다 ${S.rg.start.slice(5).replace("-", ".")}~${S.rg.end.slice(5).replace("-", ".")} 한반도·일본 500 hPa 고도 편차 (m)`;
+  const h = S.rg.history;
+  $("rgYearsNote").innerHTML = `<span class="lg"><i style="background:var(--warm)"></i>${cur}년</span><span class="lg"><i style="background:var(--s2)"></i>11월 Niño3.4 ≥ +1.0℃인 해</span><span class="lg"><i style="background:var(--ink-3)"></i>그 밖</span> 상자 30~45°N, 120~145°E. 평년 1991~2020 표준편차 ${f(h.base_sd)} m. 올해 ${sg(h.now, 0)} m는 ${h.n}개 해 중 ${h.rank}위(${sg(h.sigma, 1)}σ). 엘니뇨 해라고 늘 기압능이 강하지는 않았다(해마다 상관 r = ${sg(S.rg.background.r_nino, 2)}).`;
+}
+function ridge() {
+  const R = S.rg; if (!R) return;
+  $("ridgeSec").hidden = false;
+  const st = R.structure, h = R.history, bg = R.background, at = R.attribution, p = at.plus, b = at.base, pr = R.wave.precursor;
+  $("rgSpan").textContent = `(${R.start.slice(5).replace("-", ".")}~${R.end.slice(5).replace("-", ".")}, ERA5 1.5°, 자료 끝 ${R.data_end})`;
+  const fac = (k) => p.factors.find((x) => x.factor === k);
+  const T = [
+    ["500 hPa 기압능", sg(st.z500, 0, " m"), `${h.n}개 해 중 ${h.rank}위 · ${sg(h.sigma, 1)}σ`, "pos"],
+    ["지속", `${h.days_above} / ${h.n_days}일`, `일별 +1σ(${f(h.daily_sd)} m) 이상`, ""],
+    ["지상 기압 vs 두께", `${sg(st.msl, 1)} hPa`, `1000~500 hPa 두께 ${sg(st.thickness, 0)} m · 850 hPa ${sg(st.t850, 1)}℃`, ""],
+    ["정체 파동 성분", `${f(100 * st.eddy / st.z500)}%`, `${sg(st.eddy, 0)} m (북반구 평균 ${sg(st.nh_mean, 0)} m)`, ""],
+    ["엘니뇨 몫", sg(fac("nino34").contribution, 0, " m"), `5~95% ${sg(fac("nino34").lo, 0)}~${sg(fac("nino34").hi, 0)} m`, "pos"],
+    ["상류 파동 몫", sg(fac("precursor").contribution, 0, " m"), `${pr.lag}일 앞선 유럽~중앙아시아 패턴 · ${sg(pr.z_now, 1)}σ`, "pos"],
+    ["설명력 (교차검증 R²)", f(p.r2_cv, 2), `상류 파동 지수 없이 ${f(b.r2_cv, 2)}`, ""],
+    ["MJO 기대 몫", R.mjo ? sg(R.mjo.expected, 0, " m") : "–", R.mjo ? `진폭 ≥ 1인 날 ${R.mjo.used_days}일` : "", ""],
+  ];
+  $("rgTiles").innerHTML = T.map(([k, v, n, cl]) => `<div class="tile"><div class="k">${k}</div><div class="v ${cl}">${v}</div><div class="n">${n}</div></div>`).join("");
+  const rows = p.factors.slice().sort((a, c) => Math.abs(c.contribution) - Math.abs(a.contribution))
+    .map((x) => ({ label: x.factor === "precursor" ? "상류 파동 전구" : x.label, value: x.contribution, lo: x.lo, hi: x.hi, note: `표준화 값 ${sg(x.z, 2)}` }));
+  rows.push({ label: "인자 합계", value: p.predicted, kind: "resid" }, { label: "잔차(국지 되먹임·날씨)", value: p.residual, kind: "resid", faded: true },
+    { label: "관측 편차", value: p.observed, kind: "obs" });
+  V.barChart($("rgBars"), rows, { title: `500 hPa 기압능 ${sg(p.observed, 0)} m의 인자별 기여 (m, 5~95%)`, unit: "m", ml: 170 });
+  $("rgBarsNote").textContent = `대시보드와 같은 인자(추세·우랄블로킹·극소용돌이·엔소·바렌츠-카라 해빙, 같은 시차)에 '상류 파동 전구 지수'(${pr.lag}일 앞선 유럽~중앙아시아 Z500을 과거 지연 회귀 패턴에 투영)를 더했다. 학습은 올해를 뺀 ${p.n_years}개 해의 같은 날짜 ±21일 10일 창(${p.n}개 표본), 오차 막대는 해 단위 부트스트랩. 교차검증 R² ${f(p.r2_cv, 2)}(상류 지수 없이 ${f(b.r2_cv, 2)}).`;
+  V.barChart($("rgDecomp"), [
+    { label: "북반구 평균 상승", value: st.nh_mean, note: "0~90°N 전체 평균 Z500 편차: 대기 전체가 따뜻해진 몫" },
+    { label: "위도대 추가", value: st.zonal_minus_nh, note: "30~45°N 동서평균 − 북반구 평균" },
+    { label: "정체 파동 성분", value: st.eddy, note: "동서평균에서 벗어난 부분" },
+    { label: "= 500 hPa 편차", value: st.z500, kind: "obs" },
+    { label: "1000 hPa 고도(지상)", value: st.z1000, kind: "resid", note: `해면기압 ${sg(st.msl, 2)} hPa ÷ ρg` },
+    { label: "1000~500 hPa 두께", value: st.thickness, note: "기둥 평균 기온에 비례" },
+    { label: "250 hPa 편차", value: st.z250, kind: "resid", note: "위로 갈수록 커지는 상층 기압능" },
+  ], { title: "기압능 분해 (m): 어디서 왔나, 어느 높이인가", unit: "m", ml: 150 });
+  $("rgDecompNote").textContent = `위 네 줄: 공간 분해(북반구 평균 + 위도대 + 파동 = 상자 편차). 아래 세 줄: 연직 구조. 지상 고도가 ${sg(st.z1000, 0)} m뿐이라 500 hPa 기압능은 두께, 곧 대기층의 따뜻함으로 생겼다. 지상 고기압이 아니어서 그 아래로 저기압·전선이 지나며 비가 계속될 수 있었다.`;
+  ridgeMaps(); ridgeHov(); ridgeYears();
+  $("sRidge").innerHTML = R.sentences.map((x) => `<li>${x}</li>`).join("");
+}
+
+function drawAll() { tiles(); lead(); dailyChart(); yearChart(); seriesCharts(); drawMaps(); synthesis(); factors(); tables(); radar(); ridge(); }
 (async () => {
   try {
     [S.c, S.m, S.coast, S.r] = await Promise.all([getJSON("../data/case/case.json"), getJSON("../data/case/maps.json"), getJSON("../data/coast.json"),
       getJSON("../data/case/radar_hail.json").catch(() => null)]);
     for (const [k, g] of Object.entries(S.m)) S.G[k] = V.decode(g);
+    S.rg = await getJSON("../data/case/ridge.json").catch(() => null);
+    if (S.rg) for (const [k, g] of Object.entries(S.rg.grids)) RG.G[k] = V.decode(g);
     drawAll();
-    let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { drawMaps(); radar(); }, 200); });
+    let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { drawMaps(); radar(); if (S.rg) { ridgeMaps(); ridgeHov(); } }, 200); });
   } catch (e) { console.error(e); $("meta").textContent = "자료를 불러오지 못했습니다: " + e.message; }
 })();
