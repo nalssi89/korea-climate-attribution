@@ -191,6 +191,10 @@ def standings(df: pd.DataFrame, start: pd.Timestamp, eff_end: pd.Timestamp, keys
         hist = same_dates_other_years(df[k], start.date(), eff_end.date())
         if len(hist) < 10:
             continue
+        # 이번 기간 자료가 비어 있으면(예: ASOS 받기 실패) hist의 마지막 원소는 지난해 값이다.
+        # 그 값을 이번 기간 값처럼 쓰지 않도록, 이번 해가 없는 항목은 건너뛴다.
+        if int(hist.index[-1]) != eff_end.year:
+            continue
         out[k] = standing(hist)
     return out
 
