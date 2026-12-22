@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 
 import numpy as np
 import pandas as pd
 import xarray as xr
 
 from .. import config as C
-from ..common import atomic_to_netcdf, get_logger
+from ..common import _doy366, atomic_to_netcdf, daily_clim, get_logger
 from . import arco_raw as A
+from . import ifs as I
 
 log = get_logger("fetch.merge")
 DIMS = {"sst": ("lat_sst", "lon"), "tp": ("lat_ea", "lon_ea")}
@@ -26,8 +28,42 @@ def _wb2(kind: str, last_year: int) -> xr.Dataset:
     return _round(xr.concat([xr.open_dataset(f).load() for f in files], "time"))
 
 
-def _arco(days: list[dt.date]) -> xr.Dataset:
-    return xr.concat([xr.open_dataset(A.day_path(d)).load() for d in days], "time")
+def _arco(days: list[dt.date], era5_end: dt.date) -> xr.Dataset:
+    """ERA5 일파일을 이어 붙이고, ERA5가 아직 없는 끝 날짜들은 IFS 분석장으로 채운다."""
+    era = xr.concat([xr.open_dataset(A.day_path(d)).load() for d in days if d <= era5_end], "time")
+    gap = [d for d in days if d > era5_end]
+    if not gap:
+        return era
+    f = I.load(gap, era5_end)
+    log.info("IFS 분석장으로 채운 날짜: %s~%s", gap[0], gap[-1])
+    return xr.concat([era, f[list(era.data_vars)]], "time")
+
+
+def _persist_anomaly(da: xr.DataArray, era5_end: dt.date) -> xr.DataArray:
+    """IFS 공개 자료에 없는 해수면온도·해빙: 마지막 ERA5 날의 '편차'를 이어 쓴다(평년의 계절 변화는 따라간다)."""
+    t = pd.DatetimeIndex(da.time.values)
+    gap = t > pd.Timestamp(era5_end)
+    if not gap.any():
+        return da
+    cl = daily_clim(da.sel(time=slice(f"{C.CLIM[0]}-01-01", f"{C.CLIM[1]}-12-31")))
+    k = int((~gap).sum()) - 1
+    last = da.isel(time=k, drop=True)
+    base = cl.sel(doy=int(_doy366(t[[k]])[0]), drop=True)
+    out = da.values.copy()
+    for i in np.where(gap)[0]:
+        v = last + cl.sel(doy=int(_doy366(t[[i]])[0]), drop=True) - base
+        out[i] = np.where(np.isfinite(v), v, last)
+        if da.name == "ci":
+            out[i] = np.clip(out[i], 0, 1)
+    return da.copy(data=out)
+
+
+SOURCE = "source.json"      # 병합 파일이 어디까지 ERA5이고 어디부터 IFS인지. 끝 날짜가 같아도 ERA5가 늘면 다시 병합한다
+
+
+def source() -> dict:
+    p = C.DATA / "merged" / SOURCE
+    return json.loads(p.read_text()) if p.exists() else {}
 
 
 def _up_to_date(path, end: dt.date) -> bool:
@@ -72,8 +108,15 @@ def build_arco_only(name: str, arco: xr.Dataset, days: list[dt.date]) -> None:
     log.info("병합(ARCO 기간만) %s %s", name, dict(da.sizes))
 
 
-def build(end: dt.date) -> None:
+def build(end: dt.date, era5_end: dt.date | None = None) -> None:
     out = C.DATA / "merged"
+    era5_end = min(era5_end or end, end)
+    want = dict(end=str(end), era5_end=str(era5_end))
+    if source() != want and not (source() == {} and era5_end == end):      # 출처가 달라졌다: 모두 다시 병합한다
+        for p in out.glob("*.nc"):
+            p.unlink()
+    out.mkdir(parents=True, exist_ok=True)
+    (out / SOURCE).write_text(json.dumps(want))     # 이제부터 있는 파일은 모두 이 출처다: 중단돼도 만든 변수는 건너뛴다
     start = dt.date.fromisoformat(C.ARCO_FIRST)
     days = [start + dt.timedelta(days=i) for i in range((end - start).days + 1)]
     targets = C.ALL_FIELDS + ["strat"]
@@ -83,24 +126,29 @@ def build(end: dt.date) -> None:
         log.info("병합 파일이 이미 %s까지 있다", end)
         return
     log.info("ARCO 일파일 %d개 읽는 중", len(days))
-    arco = _arco(days)
+    arco = _arco(days, era5_end)
     for name in extra:
         build_arco_only(name, arco, days)
     if main_ok:
         return
     strat_w = _wb2_strat(C.WB2_LAST_YEAR)
     for name in C.ALL_FIELDS:
+        if _up_to_date(out / f"{name}.nc", end):
+            continue
         w = strat_w[name] if name in C.STRAT_FIELDS else _wb2(name, C.WB2_LAST_YEAR)[name]
         a = arco[name].rename(dict(zip(DIMS.get(name, ("lat", "lon")), ("lat", "lon"))))
         a = _round(a).sel(lat=w.lat, lon=w.lon)
         da = xr.concat([w, a], "time").astype("float32").rename(name)
         assert da.time.to_index().is_unique and len(da.time) == (end - dt.date(C.START_YEAR, 1, 1)).days + 1, \
             f"{name}: 날짜가 빠졌거나 겹친다"
+        if name in I.MISSING:
+            da = _persist_anomaly(da, era5_end)
         if name not in MAY_HAVE_NAN:
             assert not bool(da.isnull().any()), f"{name}: 결측이 있다"
         atomic_to_netcdf(da.to_dataset(), out / f"{name}.nc")
         log.info("병합 %s %s", name, dict(da.sizes))
     st = xr.concat([strat_w[["u1060", "pcap"]], arco[["u1060", "pcap"]]], "time")
+    assert not bool(st.pcap.isnull().any()), "극관 고도에 결측이 있다"
     atomic_to_netcdf(st.astype("float32"), out / "strat.nc")
     validate(arco)
 

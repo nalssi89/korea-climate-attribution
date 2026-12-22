@@ -1,4 +1,4 @@
-// 대시보드 '강제인자' 영역: site/data/forcing.json만 읽는다. 문장과 수치는 파이프라인(src/forcing.py)이 계산한 값이다.
+// 대시보드 '강제인자' 영역: 고른 기준일의 site/data/asof/날짜/forcing.json만 읽는다. 문장과 수치는 파이프라인(src/forcing.py)이 계산한 값이다.
 "use strict";
 (() => {
 const $ = (id) => document.getElementById(id);
@@ -7,7 +7,7 @@ const PERS = [["last7", "최근 7일"], ["last30", "최근 30일"], ["month", "�
 const MAP_ORDER = ["sst", "ci", "snowc", "swvl1", "t2m", "skt"];
 const MAP_SHORT = { sst: "해수면온도", ci: "해빙", snowc: "눈덮임", swvl1: "토양수분", t2m: "육지 기온", skt: "지면온도(월)" };
 const MAP_FIELD = { sst: "sst", ci: "ci", snowc: "snowc", swvl1: "swvl1", t2m: "t2m", skt: "skt" };
-const getJSON = (p) => fetch(p).then((r) => { if (!r.ok) throw new Error(p + " " + r.status); return r.json(); });
+const getJSON = (p) => fetch(p, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(p + " " + r.status); return r.json(); });
 const word = (z) => !Number.isFinite(z) ? "–" : Math.abs(z) >= 1.5 ? "뚜렷" : Math.abs(z) >= 0.5 ? "다소" : "평년 수준";
 const num = (v) => (v === null || v === undefined ? NaN : v);
 
@@ -89,10 +89,15 @@ new MutationObserver(() => S.F && renderMap()).observe(document.documentElement,
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => S.F && renderMap());
 let rt = null; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => S.F && renderMap(), 200); });
 
-(async () => {
-  try { [S.F, S.coast] = await Promise.all([getJSON("data/forcing.json"), getJSON("data/coast.json")]); }
-  catch (e) { $("forcingSec").querySelector(".card").innerHTML = `<p class="small">강제인자 자료를 불러오지 못했다: ${e.message}</p>`; return; }
-  S.season = "month";
+// 기준일은 app.js가 정하고 알려 준다
+let seq = 0;
+document.addEventListener("asof", async (ev) => {
+  const my = ++seq;
+  try {
+    const [F, coast] = await Promise.all([getJSON(`data/asof/${ev.detail}/forcing.json`), S.coast || getJSON("data/coast.json")]);
+    if (my !== seq) return;
+    S.F = F; S.coast = coast;
+  } catch (e) { if (my === seq) $("fcSent").innerHTML = `<li>강제인자 자료를 불러오지 못했다: ${e.message}</li>`; return; }
   render();
-})();
+});
 })();

@@ -48,9 +48,13 @@ def land_fraction() -> None:
         atomic_to_netcdf(da.to_dataset(), out)
 
 
-def run(end: dt.date | None = None) -> dt.date:
-    """자료를 받고 병합한 뒤, 실제로 확보한 마지막 날짜를 돌려준다."""
-    from . import arco_ecmwf, arco_raw, kma, merge, noaa, wb2
+def run(end: dt.date | None = None, fill_era5: bool = False) -> dt.date:
+    """자료를 받고 병합한 뒤, 실제로 확보한 마지막 날짜를 돌려준다.
+
+    ERA5가 끝난 뒤의 날짜는 IFS 분석장으로 채운다(fetch.ifs). ERA5가 나오면 다음 실행에서 저절로 ERA5로 바뀐다.
+    fill_era5=True면 Google에 일부만 올라온 날짜를 ECMWF ARCO·CDS로 먼저 채운다(CDS 대기열 때문에 느리다).
+    """
+    from . import arco_ecmwf, arco_raw, ifs, kma, merge, noaa, wb2
     status = {
         "CDSAPI_KEY": "있음" if has_key("CDSAPI_KEY") else "없음",
         "KMA_API_KEY": "있음" if has_key("KMA_API_KEY") else
@@ -72,8 +76,6 @@ def run(end: dt.date | None = None) -> dt.date:
         status["CDS 대기열"] = f"끝나지 않은 작업 {len(queued)}건: 이번 실행에서는 CDS 보충을 건너뛰고 다음 실행에서 이어받는다"
     latest = arco_raw.latest_complete_date()
     if end is None or end > latest:
-        if end is not None:
-            log.warning("요청한 끝 날짜 %s 자료가 아직 없어 %s까지로 줄인다", end, latest)
         google_end = latest
     else:
         google_end = end
@@ -84,7 +86,7 @@ def run(end: dt.date | None = None) -> dt.date:
         try:
             cov = arco_ecmwf.coverage()
             status["ECMWF ARCO 범위"] = cov
-            if end is None or end > google_end:
+            if fill_era5 and (end is None or end > google_end):
                 # Google에 일부만 올라온 최근 날짜: 빠진 항목을 ECMWF ARCO, 그래도 없으면 CDS API(한 건씩)로 채운다
                 filled = []
                 d = google_end + dt.timedelta(days=1)
@@ -105,12 +107,23 @@ def run(end: dt.date | None = None) -> dt.date:
                                     f"해빙 없음. Google 완결 자료({google_end}) 뒤 {final}까지 빠진 항목 보충, 겹치는 날 교차 검증")
         except Exception as e:      # 키가 틀렸거나 저장소 구조가 바뀐 경우. 예외 문자열에 키는 들어가지 않는다
             status["ECMWF ARCO"] = f"실패: {type(e).__name__}"
+    era5_end = final
+    try:
+        final = ifs.run(era5_end, end)
+    except Exception as e:          # IFS가 막혀도 ERA5만으로 끝까지 돈다
+        log.warning("IFS 채움 실패, ERA5 끝까지만 쓴다: %r", e)
+        status["IFS 채움 실패"] = type(e).__name__
+    if final > era5_end:
+        status["IFS 분석장"] = f"{era5_end + dt.timedelta(days=1)}~{final} ({(final - era5_end).days}일). ERA5가 나오면 교체"
+        status["IFS로 채운 방법"] = ifs.METHOD
+    status["IFS 비교 검증"] = ifs.check(era5_end)
     land_fraction()
     # 도달 점검이 실패해도 키가 있으면 시도한다 (점검 요청만 끊기는 경우가 있다)
     status["KMA ASOS"] = kma.run(final)
     status["NOAA ONI"] = noaa.run()
-    merge.build(final)
+    merge.build(final, era5_end)
     status["자료 끝 날짜"] = str(final)
+    status["ERA5 끝 날짜"] = str(era5_end)
     status["Google ARCO-ERA5 원시 자료 끝"] = str(latest)
     C.OUT.mkdir(exist_ok=True)
     (C.OUT / "fetch_status.json").write_text(json.dumps(status, ensure_ascii=False, indent=2))

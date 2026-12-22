@@ -36,7 +36,7 @@ python -m src.run --skip-fetch       # 받아 둔 자료로 계산과 보고서�
 | 5 보고서 | `src/report/` | `reports/report_YYYY-MM-DD.html`, `reports/latest.html` |
 | 기간 단위 | `src/periods.py`, `src/attribute/periods.py` | `outputs/periods_summary.json` (반순·주·월·최근 7일·30일) |
 | SSW 사례 | `src/diagnose/ssw.py` | `outputs/ssw_case.json`, `reports/figures/fig12~13` |
-| 6·7 사이트 | `src/export.py`, `site/` | `site/data/*.json`, 대시보드 `site/index.html`, 모식도 `site/schematic/` |
+| 6·7 사이트 | `src/export.py`, `src/asof.py`, `site/` | `site/data/`, 대시보드 `site/index.html`, 모식도 `site/schematic/` |
 
 ## 자료 경로
 
@@ -44,25 +44,53 @@ python -m src.run --skip-fetch       # 받아 둔 자료로 계산과 보고서�
 - 2023~최근: Google ARCO-ERA5 원시 netCDF (익명). 필요한 시각·위도 줄만 읽어 1.5°로 상자 평균한다.
 - ECMWF ARCO(`CDSAPI_KEY`): 2026-11-26 실제 접속 확인. 기압면 저장소가 13층(50 hPa까지)이라 10·30 hPa가 없고
   끝 시각도 Google 원시 자료보다 이르다. 그래서 하루 파일 보충은 건너뛰고, 겹치는 날로 교차 검증만 한다.
+- ERA5 뒤~어제: ECMWF IFS 공개 분석장(익명). 아래 "최신 날짜" 절.
 - KMA ASOS(`KMA_API_KEY`, 없으면 `KMA_AUTHKEY`): 연 단위로 받아 ERA5 한반도 값과 비교한다. 사이트에는 전국 평균 편차만 싣는다.
 
-## 주간 자동 갱신 (GitHub Actions)
+## 최신 날짜: IFS로 채우고 ERA5로 바꾼다
 
-`.github/workflows/daily-update.yml`이 매주 월요일 06:30(KST)에 한 번 돈다.
+ERA5는 5~6일 늦게 나온다. 그 뒤부터 어제(UTC)까지는 ECMWF IFS 현업 분석장(공개 자료, `gs://ecmwf-open-data`)으로
+ERA5 일파일과 같은 모양의 하루 파일을 만들어 채운다(`src/fetch/ifs.py`).
 
-1. Google ARCO-ERA5에서 모든 항목이 올라온 가장 최근 날짜(완결일)를 찾는다. 대시보드 자료 끝 날짜와 같으면 바로 끝낸다.
-2. `python -m src.daily`가 자료 수집·병합과 전체 분석을 그 완결일까지 다시 돌린다.
-   ERA5는 약 6일 늦게 공개되므로 대시보드는 늘 "오늘 − 6일" 안팎까지 보여 준다.
-3. 바뀐 `outputs/`와 `site/data/`를 main에 커밋하고 대시보드를 배포한다.
+- IFS 파일은 `data/ifs/`에 따로 두므로, ERA5가 나오면 병합할 때 저절로 ERA5를 쓴다. 어디까지 ERA5인지는 `data/merged/source.json`.
+- 공개 자료에 없는 항목: 해수면온도·해빙은 마지막 ERA5 편차를 이어 쓰고, 30 hPa 극관 고도는 10·50 hPa 변화로 추정한다.
+  2 m 기온·지표기온은 지역마다 한쪽으로 치우쳐(한반도 약 −0.6°C, 몽골 약 +0.9°C) 최근 10일의 격자별 평균 차를 뺀다.
+  눈 깊이·토양수분은 지면 모형이 달라 마지막 ERA5 값에 IFS의 그 뒤 변화량을 더한다.
+- 겹치는 최근 10일의 차이(IFS − ERA5)를 실행할 때마다 `outputs/validation_ifs.csv`와 대시보드 '방법과 한계'에 적는다.
+
+## 기준일
+
+대시보드와 모식도는 기준일을 고를 수 있다. 기준일 결과는 **그날까지의 자료만으로 다시 계산한 값**이다(그날 게시한 화면의 사본이 아니다).
+
+```bash
+python -m src.asof --from 2026-11-01   # 그날부터 빠진 기준일을 채운다
+python -m src.asof                     # IFS로 만든 기준일 가운데 ERA5가 나온 것과 빠진 날만
+```
+
+| 파일 (`site/data/`) | 내용 |
+|---|---|
+| `index.json`, `trend.json` | 기준일 목록과 출처, 기준일에 따른 변화 |
+| `asof/YYYY-MM-DD/` | 기준일마다 달라지는 것(진행 중인 기간, 최근 7일·30일, 지수, SSW, 강제인자) |
+| `periods/` | 끝난 반순·주·월 (기준일과 무관해 한 벌) |
+| `days/YYYYMMDD.json` | 모식도 하루치 장 (날짜마다 한 벌) |
+
+## 매일 자동 갱신 (GitHub Actions)
+
+`.github/workflows/daily-update.yml`이 매일 09:41(KST)에 돈다. 전날 18 UTC 분석과 6시간 예보가 00:30 UTC쯤 올라와야
+어제 하루가 완성되기 때문이다. GitHub 예약 실행은 몇십 분에서 몇 시간 늦을 수 있다.
+
+1. ERA5 완결일과 IFS로 채울 수 있는 마지막 날을 찾는다. 대시보드와 둘 다 같으면 바로 끝낸다.
+2. `python -m src.daily`가 자료 수집·병합과 전체 분석을 다시 돌리고, 이제 ERA5가 나온 과거 기준일도 다시 계산해 '확정'으로 바꾼다.
+3. 바뀐 `site/data/`를 main에 커밋하고 대시보드를 배포한다. `outputs/`(한 번에 약 11 MB)는 월요일이나 force 실행 때만 커밋한다.
    보고서 HTML과 그림은 실행마다 수 MB씩 저장소를 키우므로 자동 커밋에서 뺀다.
 
 - 러너는 매번 새로 뜬다. WeatherBench2 과거 자료(약 19 GB)는 실행마다 다시 받는다.
-  ARCO 일파일, 평년값, KMA, CDS 월평균처럼 바뀌지 않거나 날짜가 늘어나기만 하는 자료는 Actions 캐시로 이어받는다.
-  첫 실행은 모든 자료를 받아야 해서 2~3시간, 그 뒤로는 1~2시간 걸린다.
+  ARCO·IFS 일파일, 평년값, KMA, CDS 월평균처럼 바뀌지 않거나 날짜가 늘어나기만 하는 자료는 Actions 캐시로 이어받는다.
+  첫 실행은 모든 자료를 받아야 해서 2~3시간, 그 뒤로는 30분~1시간 남짓 걸린다.
 - 원자료는 러너의 큰 임시 디스크(`/mnt/kca-data`)에 둔다. 경로는 환경변수 `KCA_DATA_DIR`로 바꾼다.
 - 키는 저장소 Settings → Secrets and variables → Actions에 `CDSAPI_KEY`, `KMA_AUTHKEY`로 넣는다.
   없으면 CDS 월평균 지면온도와 기상청 ASOS 갱신만 건너뛰고, 나머지는 익명 공개 자료로 돈다.
-- 손으로 돌리기: Actions 탭 → "주간 자동 갱신" → Run workflow. 새 날짜가 없어도 다시 계산하려면 force에 체크한다.
+- 손으로 돌리기: Actions 탭 → "매일 자동 갱신" → Run workflow. 새 자료가 없어도 다시 계산하려면 force에 체크한다.
 
 ## 대시보드와 모식도
 

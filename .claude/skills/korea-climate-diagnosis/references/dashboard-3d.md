@@ -1,7 +1,7 @@
 # 대시보드와 3D 모식도
 
 ## 구조
-- `site/`가 GitHub Pages로 배포된다(main push 시 `pages.yml`). 자료는 `site/data/*.json`(`src/export.py`가 만든다).
+- `site/`가 GitHub Pages로 배포된다(main push 시 `pages.yml`). 자료는 `site/data/`(`src/export.py`가 만든다): 목록 `index.json`, 기준일별 `asof/날짜/`, 끝난 기간 `periods/`, 모식도 하루치 `days/날짜.json`. 매일 갱신해도 저장소가 크게 불지 않게 바뀌지 않는 것은 한 벌만 둔다.
 - 주 대시보드 `site/index.html` + `assets/app.js, viz.js, forcing.js, style.css`. 기간 선택(최근 7·30일, 월·주·반순), 미완결 기간은 표시.
 - 순환 모식도 `site/schematic/`, 사례 진단 `site/case/`(`case.js`), 사례 3D `site/case/3d/`(`diorama.js`, `mask.png`).
 - 외부 스크립트는 고정 버전 CDN만(three.js r128). 원격 이미지·폰트에 기대지 않는다.

@@ -18,7 +18,15 @@
 ## ERA5 공개 시각 (실측, 2026-12)
 - 날짜 D의 Google ARCO 원시 파일은 **D+6일 00~03 UTC(09~12 KST)에 올라오기 시작**하고, 대개 02~04 UTC에 다 올라온다. 늦으면 08 UTC(17 KST).
 - 완결일은 `arco_raw.latest_complete_date()`가 모든 항목 파일의 앞 8바이트를 읽어 확인한다.
-- `--end`를 완결일 이하로 주면 CDS 하루 단위 보충(느림)을 타지 않는다.
+- ERA5 뒤의 날짜는 IFS로 채운다(기본). CDS 하루 단위 보충(느림)은 `fetch.run(fill_era5=True)`일 때만 탄다.
+
+## IFS 공개 분석장으로 최신 날짜 채우기 (`src/fetch/ifs.py`)
+- 하루치(4회 분석 + 3h 기온 + 6h 강수)가 약 7초. 한 해 넘게 보관돼 있다고 가정하지 말고 필요한 날만 받아 `data/ifs/`에 둔다.
+- 0h에 없는 것: 30 hPa, 해수면온도, 해빙 농도(`sithick`만 있음). 있는 것: 10·50~1000 hPa, 2t, skt, msl, sd, vsw(토양수분), tp.
+- 실측 차이(2026-12-01~16, IFS−ERA5, 북반구 1.5° 일평균): Z500 +1.5 m/RMSE 2.7 m, 해면기압 RMSE 0.4 hPa, T850 0.55°C, U250 0.64 m/s, 2 m 기온 −0.01/1.3°C, 동아시아 강수 +0.09/1.8 mm(상관 0.93).
+- 북반구 평균은 맞아도 지역은 치우친다: 2 m 기온이 한반도 −0.57±0.21°C, 몽골 +0.86±0.38°C(16일 모두 같은 부호) → 최근 10일 격자별 평균 차를 뺀다. 전체 평균 편향만 보고 넘어가지 말고 쓰는 영역으로 검증한다.
+- 해수면온도를 값 그대로 이으면 겨울 냉각을 못 따라가 5일 뒤 +0.08°C 치우친다 → 편차를 잇는다. 토양수분·눈은 지면 모형이 달라 마지막 ERA5 + IFS 변화량.
+- 병합 파일의 끝 날짜만 보면 IFS→ERA5 교체를 놓친다 → `data/merged/source.json`의 `era5_end`까지 비교한다.
 
 ## 병합과 격자
 - 모든 장을 1.5°(경도 0~358.5, 북반구 0~90N; SST는 30S부터; 강수 `tp`는 동아시아만, `tp_nh`는 북반구) 일별로 맞춰 `data/merged/{name}.nc`로 이어 붙인다(변수당 약 1 GB, 합계 22 GB).
@@ -41,6 +49,7 @@
 ## 확인 명령
 ```bash
 python -c "from src.fetch import arco_raw; print(arco_raw.latest_complete_date())"
-python -m src.run --end YYYY-MM-DD            # 완결일까지 전체
+python -m src.run --end YYYY-MM-DD            # 전체 (ERA5 뒤는 IFS)
+python -m src.asof --from YYYY-MM-DD          # 과거 기준일 채우기
 python -m src.run --skip-fetch --steps forcing,report,site
 ```

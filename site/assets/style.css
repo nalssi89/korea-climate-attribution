@@ -5,7 +5,7 @@
   --ink: #191919; --ink-2: #5f5f5f; --ink-3: #8a8a8a;
   --warm: #c8393a; --cool: #2370cd; --accent: #257de0; --accent-ink: #ffffff;
   --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #6a4ce2; --grid: #ececea;
-  --band-block: rgba(244, 114, 48, .16); --band-ssw: rgba(106, 76, 226, .16); --band-sel: rgba(25, 25, 25, .07);
+  --band-block: rgba(244, 114, 48, .16); --band-ssw: rgba(106, 76, 226, .16); --band-sel: rgba(25, 25, 25, .07); --band-ifs: rgba(242, 166, 0, .24);
   --note: #fff6e0; --note-line: #efd9a3;
 }
 @media (prefers-color-scheme: dark) {
@@ -15,7 +15,7 @@
     --ink: #efefef; --ink-2: #a8a8a8; --ink-3: #7c7c7c;
     --warm: #eb6263; --cool: #4f9bf0; --accent: #338ced; --accent-ink: #0b0b0b;
     --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #9887ef; --grid: #2a2a2a;
-    --band-block: rgba(231, 102, 36, .22); --band-ssw: rgba(152, 135, 239, .22); --band-sel: rgba(255, 255, 255, .08);
+    --band-block: rgba(231, 102, 36, .22); --band-ssw: rgba(152, 135, 239, .22); --band-sel: rgba(255, 255, 255, .08); --band-ifs: rgba(242, 176, 20, .28);
     --note: #2b2615; --note-line: #4d4223;
   }
 }
@@ -25,7 +25,7 @@
   --ink: #efefef; --ink-2: #a8a8a8; --ink-3: #7c7c7c;
   --warm: #eb6263; --cool: #4f9bf0; --accent: #338ced; --accent-ink: #0b0b0b;
   --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #9887ef; --grid: #2a2a2a;
-  --band-block: rgba(231, 102, 36, .22); --band-ssw: rgba(152, 135, 239, .22); --band-sel: rgba(255, 255, 255, .08);
+  --band-block: rgba(231, 102, 36, .22); --band-ssw: rgba(152, 135, 239, .22); --band-sel: rgba(255, 255, 255, .08); --band-ifs: rgba(242, 176, 20, .28);
   --note: #2b2615; --note-line: #4d4223;
 }
 * { box-sizing: border-box; }
@@ -49,6 +49,12 @@ button:disabled { opacity: .4; cursor: default; }
 .controls .label { font-weight: 600; font-size: 1.02rem; margin: 0 4px; }
 .pill { display: inline-block; font-size: .78rem; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line);
   color: var(--ink-2); background: var(--surface-2); }
+.asofbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 14px; padding: 10px 14px; }
+.asofbar p { margin: 0; flex: 1 1 100%; }
+input[type="date"] { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+  border-radius: 8px; padding: 5px 8px; min-height: 36px; }
+.srcbar { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.pill.ifs { background: var(--band-ifs); color: var(--ink); }
 main { padding-bottom: 64px; }
 section { margin: 26px 0; }
 h2 { font-size: 1.15rem; margin: 0 0 10px; }

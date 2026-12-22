@@ -96,6 +96,8 @@ def _pdo_daily(sst: xr.DataArray) -> pd.Series:
 
 def daily_indices() -> pd.DataFrame:
     """일별 강제인자 지수(편차, 표시 단위). 월평균 전용 지수(지면온도)는 여기 없다."""
+    if C.IS_ASOF:       # 과거 기준일: 최신 실행이 만든 일별 지수를 그날까지 잘라 둔 것(src.asof)을 읽는다
+        return pd.read_csv(C.OUT / "forcing_daily.csv", index_col=0, parse_dates=True)
     ensure_snowc()
     out = {}
     for key, sp in C.FORCING.items():
@@ -516,6 +518,9 @@ def run(end) -> dict:
     rng = np.random.default_rng(C.SEED)
     daily = daily_indices()[:end]
     skt, skt_an = monthly_skt()
+    if skt is not None:         # 기준일까지 끝난 달만 쓴다
+        done = skt.index + pd.offsets.MonthEnd(0) <= end
+        skt, skt_an = skt[done], skt_an.isel(time=np.flatnonzero(done))
     df = load_indices()[:end]
     targets = df[list(C.FORCING_TARGETS)]
     last_year = end.year - 1
@@ -582,11 +587,12 @@ def run(end) -> dict:
     (C.OUT / "forcing_summary.json").write_text(json.dumps(_clean(summary), ensure_ascii=False, indent=1))
 
     maps = window_maps(end)
-    plot_maps(maps, skt_an, end)
-    plot_lagcorr(lc, target_month)
-    atomic_to_netcdf(xr.Dataset({k: v.astype("float32") for k, v in maps.items()}), C.DATA / "derived" / "forcing_maps.nc")
+    if not C.IS_ASOF:
+        plot_maps(maps, skt_an, end)
+        plot_lagcorr(lc, target_month)
+    atomic_to_netcdf(xr.Dataset({k: v.astype("float32") for k, v in maps.items()}), C.DERIVED / "forcing_maps.nc")
     if skt_an is not None:
-        atomic_to_netcdf(skt_an.isel(time=-1).to_dataset(name="skt"), C.DATA / "derived" / "skt_latest.nc")
+        atomic_to_netcdf(skt_an.isel(time=-1).to_dataset(name="skt"), C.DERIVED / "skt_latest.nc")
     log.info("강제인자 분석: %s", overview)
     return summary
 

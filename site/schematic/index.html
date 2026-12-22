@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>북반구 대기 3D 모식도</title>
 <meta name="description" content="일별 ERA5 자료로 구동하는 북반구 성층권·대류권·지상·해양 구조의 3D 동적 모식도">
-<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/style.css?v=dev">
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
   body { overflow-x: hidden; }
@@ -47,7 +47,7 @@
 <body>
 <header class="top"><div class="wrap">
   <h1>북반구 대기 3D 모식도 <span class="small">— 일별 자료로 구동</span></h1>
-  <a href="../"><button type="button">대시보드</button></a>
+  <a href="../" id="dashLink"><button type="button">대시보드</button></a>
   <button type="button" id="themeBtn">테마: 시스템</button>
 </div></header>
 <main class="wrap">
@@ -67,6 +67,7 @@
     <button type="button" id="resetBtn">시점 초기화</button>
   </div>
   <div class="bar" role="group" aria-label="재생">
+    <select id="asofSel" aria-label="기준일"></select>
     <select id="rangeSel" aria-label="재생 구간"></select>
     <button type="button" id="firstBtn" title="재생 구간 첫날로">⏮ 첫날</button>
     <button type="button" id="backBtn" title="건너뛰기 단위만큼 뒤로">◀◀</button>
@@ -96,7 +97,7 @@
 </main>
 <footer><div class="wrap">자료: ERA5(ECMWF/Copernicus, 최근 약 3개월은 잠정 ERA5T) · 해안선 Natural Earth · three.js r128(cdnjs). 높이와 화살표 길이는 보기 쉽게 과장했다. 모양은 그날 자료에서 계산한 값이며 손으로 그린 가정이 아니다.</div></footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="../assets/viz.js"></script>
-<script src="schematic.js"></script>
+<script src="../assets/viz.js?v=dev"></script>
+<script src="schematic.js?v=dev"></script>
 </body>
 </html>

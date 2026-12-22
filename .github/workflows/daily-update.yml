@@ -1,16 +1,18 @@
-name: 주간 자동 갱신 (ERA5 최신 완결일까지)
+name: 매일 자동 갱신 (ERA5 + IFS 분석장)
 
-# 매주 월요일 Google ARCO-ERA5에 새로 완결된 날짜가 있으면 파이프라인 전체를 다시 돌리고,
-# 지수·사이트 자료(outputs/, site/data/)를 main에 커밋한 뒤 대시보드를 배포한다.
+# 매일 어제(UTC)까지의 IFS 분석장과 새로 나온 ERA5를 받아 파이프라인을 다시 돌리고, 사이트 자료(site/data/)를
+# main에 커밋한 뒤 대시보드를 배포한다. IFS로 만들었던 과거 기준일은 ERA5가 나오면 다시 계산해 바꾼다.
+# 지수 전체 시계열(outputs/, 한 번에 약 11 MB)은 저장소가 빨리 커지지 않게 월요일에만 커밋한다.
 # 키(CDSAPI_KEY, KMA_AUTHKEY)는 저장소 Secrets에서만 읽는다. 없으면 키가 필요한 경로(CDS 월평균 지면온도,
 # 기상청 ASOS)를 건너뛰고 익명 공개 자료만으로 돈다.
 on:
   schedule:
-    - cron: "30 21 * * 0"     # 매주 월요일 06:30 KST (일요일 21:30 UTC)
+    # 09:41 KST. 전날 18 UTC 분석과 6시간 예보가 00:30 UTC쯤 올라와야 어제 하루가 완성된다
+    - cron: "41 0 * * *"
   workflow_dispatch:
     inputs:
       force:
-        description: "새 날짜가 없어도 다시 계산"
+        description: "새 자료가 없어도 다시 계산"
         type: boolean
         default: false
 
@@ -52,13 +54,14 @@ jobs:
       - name: 패키지 설치
         run: pip install -r requirements.txt
 
-      # 바뀌지 않거나 하루씩만 늘어나는 자료(ARCO 일파일, 평년값, KMA, CDS 월평균 등)는 캐시로 이어받는다.
+      # 바뀌지 않거나 하루씩만 늘어나는 자료(ARCO·IFS 일파일, 평년값, KMA, CDS 월평균 등)는 캐시로 이어받는다.
       # WeatherBench2 과거 자료(약 19 GB)는 캐시 한도(10 GB)를 넘어 매번 새로 받는다.
       - name: 자료 캐시 복원
         uses: actions/cache/restore@v4
         with:
           path: |
             /mnt/kca-data/arco
+            /mnt/kca-data/ifs
             /mnt/kca-data/clim
             /mnt/kca-data/kma
             /mnt/kca-data/cds
@@ -81,6 +84,7 @@ jobs:
         with:
           path: |
             /mnt/kca-data/arco
+            /mnt/kca-data/ifs
             /mnt/kca-data/clim
             /mnt/kca-data/kma
             /mnt/kca-data/cds
@@ -96,11 +100,12 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add outputs site/data
+          git add site/data
+          if [ "$(TZ=Asia/Seoul date +%u)" = 1 ] || [ "${{ inputs.force }}" = true ]; then git add outputs; fi
           if git diff --cached --quiet; then echo "바뀐 산출물 없음"; exit 0; fi
-          git commit -m "자동 갱신: 자료 끝 ${{ steps.run.outputs.data_end }}"
+          git commit -m "자동 갱신: 기준일 ${{ steps.run.outputs.data_end }} (ERA5 ~${{ steps.run.outputs.era5_end }})"
           for i in 1 2 3 4; do
-            git pull --rebase --autostash origin main && git push origin HEAD:main && exit 0   # 커밋하지 않는 보고서·그림 변경은 잠시 치워 둔다
+            git pull --rebase --autostash origin main && git push origin HEAD:main && exit 0   # 커밋하지 않는 산출물·보고서·그림 변경은 잠시 치워 둔다
             sleep $((i * 15))
           done
           exit 1

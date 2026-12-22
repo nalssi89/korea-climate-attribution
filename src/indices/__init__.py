@@ -27,7 +27,7 @@ def run() -> pd.DataFrame:
     ea = korea.ea_regions(t2m, tp)
     tele, tele_meta, tele_pat = teleconnections.compute(z500)
     teleconnections.save_meta(tele_meta)
-    atomic_to_netcdf(tele_pat.to_dataset(), C.DATA / "derived" / "tele_patterns.nc")
+    atomic_to_netcdf(tele_pat.to_dataset(), C.DERIVED / "tele_patterns.nc")
     z10 = open_field("z10").load()
     st2 = pd.concat([strat.polar_cap_t10(open_field("t10").load()),
                      strat.eddy_heat_flux(open_field("v100").load(), open_field("t100").load()),
@@ -44,6 +44,6 @@ def run() -> pd.DataFrame:
     ssw.to_csv(C.OUT / "events_ssw.csv", index=False)
     oni.to_csv(C.OUT / "oni_monthly.csv")
     enso.winter_phase(oni["oni"]).to_csv(C.OUT / "enso_winters.csv", index=False)
-    atomic_to_netcdf(pch.to_dataset(), C.DATA / "derived" / "pch.nc")
+    atomic_to_netcdf(pch.to_dataset(), C.DERIVED / "pch.nc")
     log.info("지수 %d일 x %d열 저장 (%s ~ %s)", len(df), df.shape[1], df.index[0].date(), df.index[-1].date())
     return df

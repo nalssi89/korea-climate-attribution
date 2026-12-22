@@ -217,7 +217,7 @@ def plot_low_level(start, end) -> dict:
 def plot_pch(end, back: int = 150) -> None:
     """극관 고도 표준화 편차의 연직-시간 단면 (성층권 편차의 하향 전파 여부)."""
     plt = setup_plot()
-    pch = xr.open_dataarray(C.DATA / "derived" / "pch.nc")
+    pch = xr.open_dataarray(C.DERIVED / "pch.nc")
     t0 = pd.Timestamp(end) - pd.Timedelta(days=back - 1)
     p = pch.sel(time=slice(t0, pd.Timestamp(end)))
     fig, ax = plt.subplots(figsize=(11, 3.8))
