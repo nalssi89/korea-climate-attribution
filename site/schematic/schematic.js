@@ -1,4 +1,4 @@
-// 북반구 3D 모식도. 모든 모양은 ../data/schematic.json의 일별 값에서 계산한다.
+// 북반구 3D 모식도. 모든 모양은 ../data/의 일별 값에서 계산한다: 기준일의 asof/날짜/schem.json(지수·사건)과 days/날짜.json(장).
 // 층 높이(지구 반지름 1 기준, 보기 쉽게 과장): 지상 0.004, 500 hPa 0.10, 250 hPa 0.17, 10 hPa 0.32. '층 간격'으로 더 벌릴 수 있다.
 // 격자는 3차(Catmull-Rom) 보간으로 1.5° 간격까지 촘촘하게 다시 만든 뒤 색과 등치선을 그린다.
 "use strict";
@@ -616,7 +616,7 @@ function hud() {
   const d = dateOf(T), mk = D.marks.filter((m) => m.date === d).map((m) => m.label);
   const jet = today.jet ? `제트 최대 ${today.jet.v.toFixed(0)} m/s (${fmtLL(today.jet)})` : "제트 50 m/s 이상 없음";
   const zc = (today.z500 || []).slice(0, 2).map((p) => `${V.sgn(p.v, 0, " m")} (${fmtLL(p)})`).join(", ");
-  $("hud").innerHTML = `<div class="d">${d}</div>` +
+  $("hud").innerHTML = `<div class="d">${d}${isIFS(T) ? ` <span class="small">IFS 분석장</span>` : ""}</div>` +
     `<b>10 hPa</b> 60°N 동서풍 ${V.fmt(ser("u1060"), 1)} m/s · 극관 기온 편차 ${V.sgn(ser("t10_cap_anom"), 1, " K")}<br>` +
     `<b>250 hPa</b> ${jet}<br>` +
     `<b>500 hPa</b> 큰 편차 ${zc || "없음"}${ser("blocked") >= 1 ? " · 우랄 블로킹" : ""}<br>` +
@@ -743,12 +743,33 @@ function loop(ts) {
   }
 }
 
+// 하루치 장들을 변수마다 (날짜 x 위도 x 경도) 배열 하나로 잇는다. 어느 날에만 있는 변수는 없는 날을 결측으로 둔다.
+function joinDays(parts) {
+  for (const k of new Set(parts.flatMap((p) => Object.keys(p.fields)))) {
+    const g0 = parts.find((p) => p.fields[k]).fields[k], m = g0.nlat * g0.nlon, a = new Float32Array(m * parts.length).fill(NaN);
+    parts.forEach((p, i) => { if (p.fields[k]) a.set(V.decode(p.fields[k]).a, i * m); });
+    F[k] = { lat0: g0.lat0, dlat: g0.dlat, nlat: g0.nlat, lon0: g0.lon0, dlon: g0.dlon, nlon: g0.nlon, a };
+  }
+}
+const isIFS = (i) => D.source && D.source.ifs_days && dateOf(i) >= D.source.ifs_start;
+
 // ---------------------------------------------------------------- 시작
 (async () => {
   try {
-    [D, coast] = await Promise.all([fetch("../data/schematic.json").then((r) => r.json()), fetch("../data/coast.json").then((r) => r.json())]);
+    const get = (p, cache = "no-cache") => fetch("../data/" + p, { cache }).then((r) => { if (!r.ok) throw new Error(p + " " + r.status); return r.json(); });
+    const X = await get("index.json"), want = new URLSearchParams(location.search).get("asof"), all = Object.keys(X.dates).sort();
+    const asof = want ? all.filter((d) => d <= want).pop() || all[0] : X.latest;
+    [D, coast] = await Promise.all([get(`asof/${asof}/schem.json`), get("coast.json")]);
+    const open = new Set(X.days_open), days = Array.from({ length: D.n }, (_, i) => dateOf(i).replaceAll("-", ""));
+    let done = 0;     // 확정된 날의 파일은 바뀌지 않으므로 브라우저 저장본을 쓴다
+    const parts = await Promise.all(days.map((d) => get(`days/${d}.json${open.has(d) ? "" : "?v=final"}`, open.has(d) ? "no-cache" : "default")
+      .then((j) => { $("hud").textContent = `자료 불러오는 중… ${++done}/${D.n}일`; return j; })));
+    joinDays(parts);
+    const sel = $("asofSel");
+    sel.innerHTML = all.slice().reverse().map((d) => `<option value="${d}"${d === asof ? " selected" : ""}>기준일: ${d}${X.dates[d].final ? "" : " (IFS 포함)"}</option>`).join("");
+    sel.onchange = () => { location.search = "?asof=" + sel.value; };
+    if (asof !== X.latest) $("dashLink").href = "../#asof=" + asof;
   } catch (e) { $("hud").textContent = "자료를 불러오지 못했다: " + e.message; return; }
-  for (const [k, g] of Object.entries(D.fields)) F[k] = V.decode(g);
   baseLayer();
   $("slider").max = D.n - 1;
   const q = new URLSearchParams(location.search), idx = (d) => Math.round((Date.parse(d + "T00:00:00Z") - Date.parse(D.start + "T00:00:00Z")) / 864e5);
@@ -779,7 +800,7 @@ function loop(ts) {
   sel.onchange = (e) => { sfcVar = e.target.value; draw(); keys(); };
   $("mslChk").onchange = () => { draw(); keys(); };
   const missing = ["t10_anom", "v250", "t2m(북반구)", "ci", "snowc", "swvl1_anom", "skt_anom", "tp_anom"].filter((k) => k === "t2m(북반구)" ? !(has("t2m_anom") && F.t2m_anom.lat0 < 10) : !has(k));
-  $("notes").textContent = `자료 ${D.start} ~ ${D.end}. 높이는 과장했다(10 hPa 약 31 km를 지구 반지름의 0.32배로). 격자는 3차 보간으로 부드럽게 그렸다.` +
+  $("notes").textContent = `자료 ${D.start} ~ ${D.end}` + (D.source.ifs_days ? ` (${D.source.ifs_start}부터는 IFS 분석장, ERA5가 나오면 교체)` : "") + `. 높이는 과장했다(10 hPa 약 31 km를 지구 반지름의 0.32배로). 격자는 3차 보간으로 부드럽게 그렸다.` +
     (missing.length ? ` 이번 자료에 없는 항목: ${missing.join(", ")} (다음 갱신에 추가).` : "");
   inset.el = $("pchInset");
   const pick = (e) => { const g = insetGeom(), b = inset.el.getBoundingClientRect(); setPlay(false); T = Math.max(0, Math.min(D.n - 1, Math.floor((e.clientX - b.left - g.x0) / (g.x1 - g.x0) * D.n))); draw(); };

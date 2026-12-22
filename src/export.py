@@ -1,5 +1,12 @@
 """6·7단계: 정적 대시보드(site/)와 three.js 모식도(site/schematic/)가 읽는 축약 JSON을 내보낸다.
 
+기준일(그날까지의 자료로 본 결과)마다 볼 수 있게 다음처럼 나눠 둔다.
+- `index.json`             기준일 목록, 기준일마다 ERA5가 어디까지인지, 아직 바뀔 수 있는 모식도 날짜
+- `asof/YYYY-MM-DD/`       그 기준일의 meta, indices, ssw, forcing, schem과 진행 중인 기간·최근 7일·최근 30일(periods/)
+- `periods/`               끝난 반순·주·월. 기준일과 무관하므로 한 벌만 두고 함께 쓴다
+- `days/YYYYMMDD.json`     모식도의 하루치 장. 기준일마다 90일을 통째로 두지 않고 날짜별로 한 벌만 둔다
+IFS가 들어간 파일은 final=false로 적고, ERA5가 나오면 그 파일만 다시 만든다(src.daily).
+
 - 격자는 정수로 양자화해 {"lat0","dlat","nlat","lon0","dlon","nlon","scale","offset","v"} 꼴로 담는다
   (실제 값 = v * scale + offset, 결측은 null).
 - KMA 관측은 원자료를 넣지 않고 전국 평균 편차 같은 집계값만 넣는다 (공개 저장소).
@@ -9,6 +16,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import shutil
 
 import numpy as np
@@ -83,32 +91,70 @@ def _r(x, nd=3):
 def _dump(obj, path) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
     s = json.dumps(_r(obj), ensure_ascii=False, separators=(",", ":"))
-    path.write_text(s)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")     # 기준일을 나란히 계산할 때 반쪽 파일을 읽지 않게
+    tmp.write_text(s)
+    tmp.rename(path)
     return len(s)
+
+
+# ------------------------------------------------------------------ 자료 출처(ERA5 / IFS)
+def era5_end(end) -> pd.Timestamp:
+    """이 기준일에서 ERA5가 끝나는 날. 그 뒤부터 기준일까지는 IFS 분석장이다."""
+    from .fetch import merge
+    s = merge.source().get("era5_end")
+    return min(pd.Timestamp(s), pd.Timestamp(end)) if s else pd.Timestamp(end)
+
+
+def source_info(end) -> dict:
+    end, e = pd.Timestamp(end), era5_end(end)
+    n = (end - e).days
+    out = dict(era5_end=str(e.date()), final=n == 0, ifs_days=n)
+    if n:
+        from .fetch import ifs
+        out.update(ifs_start=str((e + pd.Timedelta(days=1)).date()), ifs_end=str(end.date()), ifs_method=ifs.METHOD)
+    return out
+
+
+# ------------------------------------------------------------------ 끝난 기간은 한 번만 계산한다
+def reusable(df: pd.DataFrame):
+    """run_periods에 넘기는 함수: 이미 내보낸 완결 기간 파일이 ERA5만으로 만들어졌으면 그 내용을 돌려준다."""
+    def get(p):
+        f = DATA / "periods" / f"{p.pid}.json"
+        if not f.exists():
+            return None
+        d = json.loads(f.read_text())
+        src = d.get("src", {})
+        has_asos = "asos_t" in df and bool(df["asos_t"][str(p.start):str(p.end)].notna().all())
+        if not src.get("final") or (has_asos and not src.get("asos")):
+            return None
+        return d | {"reused": True}
+    return get
 
 
 # ------------------------------------------------------------------ 기간별 파일
 def period_file(res: dict) -> dict:
     p = res["period"]
     start, end = p["start"], p["eff_end"]
+    src = dict(final=pd.Timestamp(end) <= era5_end(end), asos=any(s.startswith("관측 검증") for s in res["sentences"]))
     nh = {}
     for name, (label, unit, sc) in NH_FIELDS.items():
         da = window_anom(name, start, end).isel(lat=slice(None, None, 2), lon=slice(None, None, 2))
-        nh[name] = dict(label=label, unit=unit, **grid(da.values, da.lat, da.lon, sc))
+        nh[name] = dict(label=label, unit=unit, **grid(da.values, da.lat, da.lon, sc, pack=True))
     from .diagnose import dynamics
     w = dynamics.tn_flux(start, end)
     ws = w.isel(lat=slice(None, None, 4), lon=slice(None, None, 4))
-    waf = dict(fx=grid(ws.fx.values, ws.lat, ws.lon, 0.1), fy=grid(ws.fy.values, ws.lat, ws.lon, 0.1))
+    waf = dict(fx=grid(ws.fx.values, ws.lat, ws.lon, 0.1, pack=True), fy=grid(ws.fy.values, ws.lat, ws.lon, 0.1, pack=True))
     za = w.za.isel(lat=slice(None, None, 2), lon=slice(None, None, 2))
-    nh["waf"] = dict(label="250 hPa 파동활동 플럭스와 고도 편차", unit="m", **grid(za.values, za.lat, za.lon, 1.0), arrows=waf)
+    nh["waf"] = dict(label="250 hPa 파동활동 플럭스와 고도 편차", unit="m", **grid(za.values, za.lat, za.lon, 1.0, pack=True), arrows=waf)
     ea = {}
     for name, m in res["attribution"]["maps"].items():
         sc = 0.05
-        ea[name] = dict(obs=grid(m["obs"], m["lat"], m["lon"], sc), resid=grid(m["resid"], m["lat"], m["lon"], sc),
-                        r2cv=grid(m["r2cv"], m["lat"], m["lon"], 0.01),
-                        contrib={f: grid(v, m["lat"], m["lon"], 0.01) for f, v in m["contrib"].items()})
+        ea[name] = dict(obs=grid(m["obs"], m["lat"], m["lon"], sc, pack=True),
+                        resid=grid(m["resid"], m["lat"], m["lon"], sc, pack=True),
+                        r2cv=grid(m["r2cv"], m["lat"], m["lon"], 0.01, pack=True),
+                        contrib={f: grid(v, m["lat"], m["lon"], 0.01, pack=True) for f, v in m["contrib"].items()})
     att = {k: v for k, v in res["attribution"].items() if k != "maps"}
-    return dict(period=p, indices=res["indices"], regions=res["regions"], attribution=att,
+    return dict(period=p, src=src, indices=res["indices"], regions=res["regions"], attribution=att,
                 sentences=res["sentences"], blocked_days=res["blocked_days"], nh=nh, ea=ea)
 
 
@@ -134,7 +180,7 @@ def indices_file(df: pd.DataFrame, end: pd.Timestamp, back: int = 150) -> dict:
 
 
 def ssw_file(case: dict, end: pd.Timestamp, back: int = 120) -> dict:
-    pch = xr.open_dataarray(C.DATA / "derived" / "pch.nc")
+    pch = xr.open_dataarray(C.DERIVED / "pch.nc")
     t0 = end - pd.Timedelta(days=back - 1)
     p = pch.sel(time=slice(t0, end))
     return dict(case=case, pch=dict(start=str(t0.date()), levels=[int(l) for l in p.level.values],
@@ -142,14 +188,57 @@ def ssw_file(case: dict, end: pd.Timestamp, back: int = 120) -> dict:
 
 
 # ------------------------------------------------------------------ 모식도용 일별 축약 자료
-def schematic_file(df: pd.DataFrame, end: pd.Timestamp, case: dict, days: int = 90) -> dict:
-    from .diagnose import dynamics
+def schem_file(df: pd.DataFrame, end: pd.Timestamp, case: dict, days: int = C.SCHEM_DAYS) -> dict:
+    """모식도에서 기준일마다 달라지는 것: 날짜 범위, 지수 시계열, 사건 표시, 극관 고도 단면. 장은 days/에서 읽는다."""
     t0 = end - pd.Timedelta(days=days - 1)
+    times = pd.date_range(t0, end)
+    out = dict(start=str(t0.date()), end=str(end.date()), n=len(times), source=source_info(end))
+    pch = xr.open_dataarray(C.DERIVED / "pch.nc").sel(time=slice(t0, end))
+    out["pch"] = dict(levels=[int(l) for l in pch.level.values], v=_q(pch.values, 0.1))
+    d = df.reindex(times)
+    out["series"] = {k: d[k].tolist() for k in ("u1060", "ural", "blocked", "ao", "nino34", "t10_cap_anom", "korea_t",
+                                                "ea_t", "vortex_lat", "vortex_lon", "vortex_pieces", "siberian_high",
+                                                "aleutian", "vt100_anom") if k in d}
+    # 100 hPa 에디 열속의 표준화 편차(σ): 극관 기둥의 '상향 파동' 화살표와 시간-고도 단면 아래 띠에 쓴다
+    if "vt100" in df:
+        out["series"]["vt100_z"] = series_std_anom(df["vt100"]).reindex(times).round(2).tolist()
+    ub = pd.read_csv(C.OUT / "events_ural_blocking.csv")
+    ub = ub[(pd.to_datetime(ub.end) >= t0)]
+    marks = [dict(date=str(r.onset), kind="ural", label=f"우랄블로킹 시작 ({r.duration}일)") for r in ub.itertuples()
+             if pd.Timestamp(r.onset) >= t0]
+    if case.get("onset"):
+        marks.append(dict(date=case["onset"], kind="ssw",
+                          label="SSW 발생(주 승온)" if case["kind"] == "major" else "성층권 승온(부 승온)"))
+    out["marks"] = sorted(marks, key=lambda m: m["date"])
+    return out
+
+
+def day_final(t: pd.Timestamp, e5: pd.Timestamp) -> bool:
+    """하루치 장이 더 바뀌지 않는가. 파동활동 플럭스가 앞뒤 3일을 쓰므로 3일 뒤까지 ERA5여야 한다."""
+    return t + pd.Timedelta(days=3) <= e5
+
+
+def _day_state(path) -> bool | None:
+    """하루치 파일의 final 표시(첫 열쇠)만 읽는다. 없으면 None."""
+    if not path.exists():
+        return None
+    with open(path) as f:
+        return f.read(14).startswith('{"final":true')
+
+
+def day_files(t0: pd.Timestamp, end: pd.Timestamp) -> int:
+    """t0~end 가운데 없거나 아직 확정되지 않은 날의 모식도 장을 days/YYYYMMDD.json으로 쓴다."""
+    from .diagnose import dynamics
+    e5 = era5_end(end)
+    todo = [t for t in pd.date_range(t0, end) if not _day_state(DATA / "days" / f"{t:%Y%m%d}.json")]
+    if not todo:
+        return 0
+    t0 = todo[0]
     times = pd.date_range(t0, end)
     sl = dict(lat=slice(18, 90))
     s3 = dict(lat=slice(None, None, 2), lon=slice(None, None, 2))    # 1.5° → 3°
     s45 = dict(lat=slice(None, None, 3), lon=slice(None, None, 3))   # 1.5° → 4.5°
-    out = dict(start=str(t0.date()), end=str(end.date()), n=len(times), fields={})
+    fields = {}
     # 모든 장은 북반구(또는 전지구) 격자 그대로 싣는다. 동아시아만 따로 자르지 않는다.
     # 화면에서 3차 보간으로 1.5° 간격까지 부드럽게 다시 그린다.
 
@@ -160,7 +249,7 @@ def schematic_file(df: pd.DataFrame, end: pd.Timestamp, case: dict, days: int = 
         return da
 
     def put(key, da, unit, sc, offset=0.0, int8=False):
-        out["fields"][key] = dict(unit=unit, **grid(da.values, da.lat, da.lon, sc, offset, pack=True, int8=int8))
+        fields[key] = (da.values, np.asarray(da.lat), np.asarray(da.lon), dict(unit=unit), sc, offset, int8)
 
     # 10 hPa: 고도(극소용돌이 모양)와 기온 편차(승온)
     put("z10", daily("z10", anom=False).sel(**sl).isel(**s45), "m", 10.0, 30000.0)
@@ -212,7 +301,7 @@ def schematic_file(df: pd.DataFrame, end: pd.Timestamp, case: dict, days: int = 
                 da = da.where(lf >= C.LAND_MIN)
             put(key, da.sel(lat=slice(21, 84) if name == "swvl1" else slice(0, 90)).isel(**s3), unit, scale)
             if name == "skt":
-                out["fields"][key]["clim"] = "CDS 월평균 1991~2020을 달 가운데 날 기준으로 선형 순환 보간"
+                fields[key][3]["clim"] = "CDS 월평균 1991~2020을 달 가운데 날 기준으로 선형 순환 보간"
     # 강수 편차(북반구 0~90°N): 일강수 편차는 잡음이 커서 그날로 끝나는 7일 평균(그날 포함 앞 7일)으로 싣는다. mm/일, 3°
     if (C.DATA / "merged" / "tp_nh.nc").exists():
         da = open_field("tp_nh").sel(time=slice(t0 - pd.Timedelta(days=6), end)).load()
@@ -221,7 +310,7 @@ def schematic_file(df: pd.DataFrame, end: pd.Timestamp, case: dict, days: int = 
         # 0.2 mm/일 간격 int8(±25.4 mm/일). 0.1 간격(±12.7)이면 열대 바다 값의 약 1.5%가 끝값으로 잘렸다(2026-11-21 기준 90일).
         # 화면 색 범위(±6 mm/일)에서 0.2 mm/일은 충분히 잘다
         put("tp_anom", da.sel(lat=slice(0, 90)).isel(**s3), "mm/일", 0.2, int8=True)
-        out["fields"]["tp_anom"]["window"] = "그날로 끝나는 7일 평균"
+        fields["tp_anom"][3]["window"] = "그날로 끝나는 7일 평균"
     # 파동활동 플럭스: 날마다 앞뒤 3일(7일) 평균 편차로 계산, 6° 간격
     fx, fy = [], []
     for t in times:
@@ -229,26 +318,16 @@ def schematic_file(df: pd.DataFrame, end: pd.Timestamp, case: dict, days: int = 
         w = dynamics.tn_flux(a.date(), b.date()).sel(lat=slice(24, 84)).isel(lat=slice(None, None, 4), lon=slice(None, None, 4))
         fx.append(w.fx.values)
         fy.append(w.fy.values)
-    out["fields"]["waf_fx"] = dict(unit="m²/s²", **grid(np.stack(fx), w.lat, w.lon, 0.5, pack=True))
-    out["fields"]["waf_fy"] = dict(unit="m²/s²", **grid(np.stack(fy), w.lat, w.lon, 0.5, pack=True))
-    pch = xr.open_dataarray(C.DATA / "derived" / "pch.nc").sel(time=slice(t0, end))
-    out["pch"] = dict(levels=[int(l) for l in pch.level.values], v=_q(pch.values, 0.1))
-    d = df.reindex(times)
-    out["series"] = {k: d[k].tolist() for k in ("u1060", "ural", "blocked", "ao", "nino34", "t10_cap_anom", "korea_t",
-                                                "ea_t", "vortex_lat", "vortex_lon", "vortex_pieces", "siberian_high",
-                                                "aleutian", "vt100_anom") if k in d}
-    # 100 hPa 에디 열속의 표준화 편차(σ): 극관 기둥의 '상향 파동' 화살표와 시간-고도 단면 아래 띠에 쓴다
-    if "vt100" in df:
-        out["series"]["vt100_z"] = series_std_anom(df["vt100"]).reindex(times).round(2).tolist()
-    ub = pd.read_csv(C.OUT / "events_ural_blocking.csv")
-    ub = ub[(pd.to_datetime(ub.end) >= t0)]
-    marks = [dict(date=str(r.onset), kind="ural", label=f"우랄블로킹 시작 ({r.duration}일)") for r in ub.itertuples()
-             if pd.Timestamp(r.onset) >= t0]
-    if case.get("onset"):
-        marks.append(dict(date=case["onset"], kind="ssw",
-                          label="SSW 발생(주 승온)" if case["kind"] == "major" else "성층권 승온(부 승온)"))
-    out["marks"] = sorted(marks, key=lambda m: m["date"])
-    return out
+    for k, v in (("waf_fx", fx), ("waf_fy", fy)):
+        fields[k] = (np.stack(v), w.lat.values, w.lon.values, dict(unit="m²/s²"), 0.5, 0.0, False)
+    for t in todo:
+        i = times.get_loc(t)
+        _dump(dict(final=day_final(t, e5), date=str(t.date()), source="ERA5" if t <= e5 else "IFS",
+                   fields={k: extra | grid(v[i], lat, lon, sc, off, pack=True, int8=i8)
+                           for k, (v, lat, lon, extra, sc, off, i8) in fields.items()}),
+              DATA / "days" / f"{t:%Y%m%d}.json")
+    log.info("모식도 하루치 장 %d일 (%s~%s)", len(todo), todo[0].date(), todo[-1].date())
+    return len(todo)
 
 
 # ------------------------------------------------------------------ 강제인자 영역
@@ -258,18 +337,19 @@ def forcing_file() -> dict:
     maps = {}
     units = {"sst": ("해수면온도", "°C", 0.05), "ci": ("해빙 농도", "%p", 0.5), "snowc": ("눈덮임 비율", "%p", 0.5),
              "swvl1": ("토양수분(0~7 cm)", "%p", 0.05), "t2m": ("육지 2 m 기온", "°C", 0.05)}
-    p = C.DATA / "derived" / "forcing_maps.nc"
+    p = C.DERIVED / "forcing_maps.nc"
     if p.exists():
         ds = xr.open_dataset(p)
         for k, (label, unit, sc) in units.items():
             da = ds[k].sel(lat=slice(15, 90)).isel(lat=slice(None, None, 2), lon=slice(None, None, 2))
-            maps[k] = dict(label=label, unit=unit, period="최근 30일", **grid(da.values, da.lat, da.lon, sc))
-    p = C.DATA / "derived" / "skt_latest.nc"
+            maps[k] = dict(label=label, unit=unit, period="최근 30일", **grid(da.values, da.lat, da.lon, sc, pack=True))
+    p = C.DERIVED / "skt_latest.nc"
     if p.exists():
         da = xr.open_dataset(p)["skt"]
         lf = xr.open_dataarray(C.DATA / "static" / "landfrac_nh.nc").reindex(lat=da.lat, lon=da.lon, method="nearest")
         da = da.where(lf >= C.LAND_MIN).sel(lat=slice(15, 90)).isel(lat=slice(None, None, 2), lon=slice(None, None, 2))
-        maps["skt"] = dict(label="지면온도(월평균)", unit="°C", period=str(da.time.values)[:7], **grid(da.values, da.lat, da.lon, 0.05))
+        maps["skt"] = dict(label="지면온도(월평균)", unit="°C", period=str(da.time.values)[:7],
+                           **grid(da.values, da.lat, da.lon, 0.05, pack=True))
     lc = [{k: r[k] for k in ("season", "forcing", "target", "lag", "r", "lo", "hi", "p", "q", "n", "verdict", "fdr")} for r in S["lagcorr"]]
     return dict(end=S["end"], target_month=S["target_month"], last_year=S["last_year"], lags=S["lags"],
                 season_months=S["season_months"], forcings=S["forcings"], targets=S["targets"], current=S["current"],
@@ -306,37 +386,98 @@ def coastlines() -> dict:
     return out
 
 
+def read_index() -> dict:
+    p = DATA / "index.json"
+    return json.loads(p.read_text()) if p.exists() else {}
+
+
+def write_index() -> dict:
+    """asof/ 폴더를 훑어 기준일 목록을 다시 만든다. 보관 수(C.ASOF_KEEP)를 넘은 오래된 기준일과 안 쓰는 하루치 장을 지운다."""
+    metas = sorted((DATA / "asof").glob("????-??-??/meta.json"))
+    for m in metas[:-C.ASOF_KEEP]:
+        shutil.rmtree(m.parent)
+    metas = metas[-C.ASOF_KEEP:]
+    dates, used = {}, set()
+    for m in metas:
+        d = json.loads(m.read_text())
+        dates[d["data_end"]] = dict(era5_end=d["source"]["era5_end"], final=d["source"]["final"], generated=d["generated"])
+        used |= {q["file"] for q in d["periods"]}
+    for f in (DATA / "periods").glob("*.json"):
+        if f"periods/{f.name}" not in used:
+            f.unlink()
+    first = pd.Timestamp(min(dates)) - pd.Timedelta(days=C.SCHEM_DAYS - 1)
+    pending = []
+    for f in sorted((DATA / "days").glob("*.json")):
+        if pd.Timestamp(f.stem) < first:
+            f.unlink()
+        elif not _day_state(f):
+            pending.append(f.stem)
+    latest = max(dates)
+    out = dict(latest=latest, era5_end=dates[latest]["era5_end"], generated=dates[latest]["generated"], dates=dates,
+               days_open=pending)
+    write_trend(sorted(dates), out["era5_end"])
+    _dump(out, DATA / "index.json")
+    return out
+
+
+def write_trend(dates: list[str], e5: str) -> None:
+    """기준일마다 다시 계산한 최근 7일·30일의 관측 편차와 인자 기여를 이은 시계열 ('기준일에 따른 변화')."""
+    days = [str(t.date()) for t in pd.date_range(dates[0], dates[-1])]
+    out = dict(dates=days, ifs_from=str((pd.Timestamp(e5) + pd.Timedelta(days=1)).date()) if e5 < dates[-1] else None)
+    for kind in ("last7", "last30"):
+        att = {}
+        for d in dates:
+            f = DATA / "asof" / d / "periods" / f"{kind}.json"
+            if f.exists():
+                att[d] = json.loads(f.read_text())["attribution"]["targets"]
+        cols = next(iter(att.values()))
+        out[kind] = {c: dict(obs=[att[d][c]["observed"] if d in att else None for d in days],
+                             pred=[att[d][c]["predicted"] if d in att else None for d in days],
+                             f={k: [next(x["contribution"] for x in att[d][c]["factors"] if x["factor"] == k) if d in att else None
+                                    for d in days] for k in C.DRIVERS}) for c in cols}
+    _dump(out, DATA / "trend.json")
+
+
 def run(end, periods_res: list[dict], r2_rows: list[dict], case: dict, df: pd.DataFrame) -> None:
+    """기준일 end의 결과를 asof/에 쓴다. 모식도 하루치 장과 기준일 목록은 부르는 쪽(run, asof)이 finish로 마무리한다."""
     end = pd.Timestamp(end)
-    if (DATA / "periods").exists():
-        shutil.rmtree(DATA / "periods")
-    sizes = {}
-    plist = []
+    here = DATA / "asof" / str(end.date())
+    if here.exists():
+        shutil.rmtree(here)
+    sizes, plist = {}, []
     for res in periods_res:
-        pid = res["period"]["pid"]
-        sizes[pid] = _dump(period_file(res), DATA / "periods" / f"{pid}.json")
-        plist.append({k: res["period"][k] for k in ("pid", "kind", "kind_label", "label", "start", "end", "eff_end",
-                                                   "n_days", "full_days", "complete")})
+        p = res["period"]
+        shared = p["complete"] and p["kind"] in ("pentad", "week", "month")
+        rel = f"periods/{p['pid']}.json" if shared else f"asof/{end.date()}/periods/{p['pid']}.json"
+        if not res.get("reused"):
+            sizes[rel] = _dump(period_file(res), DATA / rel)
+        plist.append({k: p[k] for k in ("pid", "kind", "kind_label", "label", "start", "end", "eff_end",
+                                        "n_days", "full_days", "complete")} | {"file": rel})
     status = json.loads((C.OUT / "fetch_status.json").read_text()) if (C.OUT / "fetch_status.json").exists() else {}
     tele = json.loads((C.OUT / "teleconnection_modes.json").read_text()) if (C.OUT / "teleconnection_modes.json").exists() else {}
     from .attribute.regression import FACTOR_LABEL
     from .diagnose import INDEX_LABEL
     meta = dict(generated=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), data_end=str(end.date()),
+                source=source_info(end), ifs_check=status.pop("IFS 비교 검증", None),
                 clim=list(C.CLIM), start_year=C.START_YEAR, periods=plist, r2_by_kind=r2_rows,
                 regions=[dict(key=k, name=v[0], box=list(v[1])) for k, v in C.EA_SUBREGIONS.items()],
                 factors=[dict(key=k, label=FACTOR_LABEL[k], lag=C.DRIVERS[k]) for k in C.DRIVERS],
                 index_label={k: list(v) for k, v in INDEX_LABEL.items()}, tele_label=C.TELE_LABEL, tele=tele,
                 fields={k: dict(label=v[0], unit=v[1]) for k, v in NH_FIELDS.items()},
-                status={k: v for k, v in status.items()},
+                status={k: v for k, v in status.items() if k != "IFS로 채운 방법"},
                 rules=dict(sigma_strong=C.SIGMA_STRONG, sigma_weak=C.SIGMA_WEAK))
-    sizes["meta"] = _dump(meta, DATA / "meta.json")
-    sizes["indices"] = _dump(indices_file(df, end), DATA / "indices.json")
-    sizes["ssw"] = _dump(ssw_file(case, end), DATA / "ssw.json")
-    sizes["schematic"] = _dump(schematic_file(df, end, case), DATA / "schematic.json")
+    sizes["indices"] = _dump(indices_file(df, end), here / "indices.json")
+    sizes["ssw"] = _dump(ssw_file(case, end), here / "ssw.json")
+    sizes["schem"] = _dump(schem_file(df, end, case), here / "schem.json")
     if (C.OUT / "forcing_summary.json").exists():
-        sizes["forcing"] = _dump(forcing_file(), DATA / "forcing.json")
-    coast = DATA / "coast.json"
-    if not coast.exists():
-        sizes["coast"] = _dump(coastlines(), coast)
-    tot = sum(sizes.values())
-    log.info("site/data 갱신: %d개 파일, %.1f MB (가장 큰 것 %s)", len(sizes), tot / 1e6, max(sizes, key=sizes.get))
+        sizes["forcing"] = _dump(forcing_file(), here / "forcing.json")
+    sizes["meta"] = _dump(meta, here / "meta.json")        # 마지막에 쓴다: 이 파일이 있으면 그 기준일은 온전하다
+    log.info("기준일 %s: %d개 파일, %.2f MB", end.date(), len(sizes), sum(sizes.values()) / 1e6)
+
+
+def finish(first, end) -> None:
+    """모식도 하루치 장(가장 이른 기준일의 90일 전부터), 해안선, 기준일 목록."""
+    day_files(pd.Timestamp(first) - pd.Timedelta(days=C.SCHEM_DAYS - 1), pd.Timestamp(end))
+    if not (DATA / "coast.json").exists():
+        _dump(coastlines(), DATA / "coast.json")
+    write_index()

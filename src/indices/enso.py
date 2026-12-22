@@ -10,6 +10,11 @@ from ..common import area_mean, series_anom
 
 def compute(sst: xr.DataArray) -> tuple[pd.Series, pd.DataFrame]:
     n34 = series_anom(area_mean(sst, C.REGIONS["nino34"]).to_series()).rename("nino34")
+    return n34, monthly_table(n34)
+
+
+def monthly_table(n34: pd.Series) -> pd.DataFrame:
+    """일별 Niño3.4 편차 → 월평균과 3개월 이동평균. 과거 기준일 계산(src.asof)도 자른 시계열로 같은 함수를 쓴다."""
     mon = n34.resample("MS").agg(["mean", "count"])
     mon = mon["mean"].where(mon["count"] >= 20)          # 20일 미만인 달은 쓰지 않는다
     oni = mon.rolling(3, center=True, min_periods=3).mean()
@@ -18,7 +23,7 @@ def compute(sst: xr.DataArray) -> tuple[pd.Series, pd.DataFrame]:
     noaa = C.DATA / "noaa" / "oni.csv"
     if noaa.exists():
         table = table.join(pd.read_csv(noaa, parse_dates=["month"]).set_index("month"))
-    return n34, table
+    return table
 
 
 def winter_phase(oni: pd.Series) -> pd.DataFrame:

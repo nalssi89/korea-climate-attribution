@@ -265,7 +265,7 @@ def analyze(df: pd.DataFrame, end, rng) -> dict:
         ret_first = None if ret_day is None else ret_day - pd.Timedelta(days=C.SSW_RETURN_DAYS - 1)
         an = df.t10_cap_anom[d0 - pd.Timedelta(days=10):min(end, d0 + pd.Timedelta(days=20))]
         rise = (df.t10_cap - df.t10_cap.rolling(8).min())[d0 - pd.Timedelta(days=10):d0 + pd.Timedelta(days=5)]
-        pch = xr.open_dataarray(C.DATA / "derived" / "pch.nc")
+        pch = xr.open_dataarray(C.DERIVED / "pch.nc")
         case["detail"] = dict(
             u=dict(min=float(seg.min()), min_date=str(seg.idxmin().date()), easterly_days=int(east.sum()),
                    return_date=None if ret_first is None else str(ret_first.date()),
@@ -309,7 +309,7 @@ def plot(df: pd.DataFrame, case: dict, end: pd.Timestamp) -> None:
     ax.axhline(0, color="#c2c2c2", lw=1)
     ax.set_title("100 hPa 에디 열속 편차 (45~75°N, K·m/s) · 양(+)은 상향 파동 활동이 강함", fontsize=10, loc="left")
     ax = axes[3]
-    pch = xr.open_dataarray(C.DATA / "derived" / "pch.nc").sel(time=slice(t0, end))
+    pch = xr.open_dataarray(C.DERIVED / "pch.nc").sel(time=slice(t0, end))
     cf = ax.contourf(pch.time.values, pch.level.values, pch.values.T, levels=np.arange(-3, 3.01, 0.5),
                      cmap=diverging_cmap(), extend="both")
     ax.set_yscale("log")

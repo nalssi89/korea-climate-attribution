@@ -188,7 +188,7 @@ def run_cases(df: pd.DataFrame, end: pd.Timestamp) -> list[dict]:
     oni = pd.read_csv(C.OUT / "oni_monthly.csv", index_col=0, parse_dates=True)
     years = cases.recent_winters(end)
     out = [cases.winter_summary(df, y, ub, ssw, oni) for y in years]
-    pch = xr.open_dataarray(C.DATA / "derived" / "pch.nc")
+    pch = xr.open_dataarray(C.DERIVED / "pch.nc")
     uclim = series_clim(df["u1060"])
     fig, axes = plt.subplots(4, len(years), figsize=(5.2 * len(years), 11.5), sharex="col", sharey="row",
                              layout="constrained")
@@ -230,12 +230,18 @@ def run_cases(df: pd.DataFrame, end: pd.Timestamp) -> list[dict]:
     return out
 
 
-def run_periods(df: pd.DataFrame, end, rng) -> tuple[list[dict], list[dict]]:
-    """반순·주·월·최근 7일·최근 30일 단위 진단과 기여도 (PLAN의 '분석 기간 단위')."""
+def run_periods(df: pd.DataFrame, end, rng, reuse=None) -> tuple[list[dict], list[dict]]:
+    """반순·주·월·최근 7일·최근 30일 단위 진단과 기여도 (PLAN의 '분석 기간 단위').
+
+    reuse(period)가 이미 내보낸 완결 기간의 결과를 돌려주면 다시 계산하지 않는다 (완결 기간은 기준일과 무관하다).
+    """
     from .. import periods as P
     from . import periods as AP
     eng = AP.Engine(df)
-    res = [AP.analyze_period(eng, p, end.date(), rng) for p in P.recent_periods(end.date())]
+    res = []
+    for p in P.recent_periods(end.date()):
+        old = reuse(p) if reuse and p.complete(end.date()) and p.kind in ("pentad", "week", "month") else None
+        res.append(old or AP.analyze_period(eng, p, end.date(), rng))
     r2 = AP.r2_by_kind(res)
     light = [{k: v for k, v in r.items() if k != "attribution"} | {"attribution": {
         k: v for k, v in r["attribution"].items() if k != "maps"}} for r in res]
@@ -251,7 +257,8 @@ def run(end) -> dict:
     rng = np.random.default_rng(C.SEED)
     out = dict(end=str(end.date()), composites=run_composites(df, rng), regression=run_regression(df, end, rng),
                cases=run_cases(df, end))
-    out["periods"], out["r2_by_kind"] = run_periods(df, end, rng)
+    from ..export import reusable
+    out["periods"], out["r2_by_kind"] = run_periods(df, end, rng, reusable(df))
     (C.OUT / "attribution.json").write_text(json.dumps({k: v for k, v in out.items() if k != "periods"},
                                                        ensure_ascii=False, indent=2, default=float))
     r = out["regression"]["korea_t"]

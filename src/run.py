@@ -83,10 +83,11 @@ def main() -> None:
         if att is None:
             from . import attribute
             att = dict(zip(("periods", "r2_by_kind"),
-                           attribute.run_periods(df, pd.Timestamp(end), np.random.default_rng(C.SEED))))
+                           attribute.run_periods(df, pd.Timestamp(end), np.random.default_rng(C.SEED), export.reusable(df))))
         if case is None:
             case = json.loads((C.OUT / "ssw_case.json").read_text())
         export.run(end, att["periods"], att["r2_by_kind"], case, df)
+        export.finish(end, end)
 
 
 if __name__ == "__main__":

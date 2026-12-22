@@ -218,6 +218,13 @@ def official_month(df: pd.DataFrame, p: Period, info: dict) -> dict | None:
                 precip=K.classify_precip(m, float(w["asos_p_raw"].sum())))
 
 
+def era5_last() -> pd.Timestamp:
+    """병합된 자료에서 ERA5가 끝나는 날 (그 뒤는 IFS 분석장)."""
+    from ..fetch import merge
+    s = merge.source().get("era5_end")
+    return pd.Timestamp(s) if s else pd.Timestamp.max
+
+
 def analyze_period(eng: Engine, p: Period, data_end: dt.date, rng, grid: bool = True) -> dict:
     df = eng.df
     start, eff_end = pd.Timestamp(p.start), pd.Timestamp(p.eff_end(data_end))
@@ -247,8 +254,13 @@ def analyze_period(eng: Engine, p: Period, data_end: dt.date, rng, grid: bool = 
     if "asos_t" in st_tgt:
         a, e = st_tgt["asos_t"], st_tgt["korea_t"]
         sent.append(f"관측 검증: ASOS 전국 평균 기온 편차 {N.num(a['value'], 2, '°C')}({N.num(a['sigma'], 1, 'σ')}), "
-                    f"ERA5 한반도 {N.num(e['value'], 2, '°C')}({N.num(e['sigma'], 1, 'σ')})."
+                    f"{'ERA5·IFS' if eff_end > era5_last() else 'ERA5'} 한반도 {N.num(e['value'], 2, '°C')}({N.num(e['sigma'], 1, 'σ')})."
                     + (" 두 자료의 판정 등급이 다르다." if N.temp_word(a["sigma"]) != N.temp_word(e["sigma"]) else ""))
+    # ERA5가 아직 없어 IFS로 채운 날이 들어 있으면 밝힌다
+    n_ifs = max(0, (eff_end - max(era5_last(), start - pd.Timedelta(days=1))).days)
+    if n_ifs:
+        a = eff_end - pd.Timedelta(days=n_ifs - 1)
+        sent.append(f"자료: 이 기간 {info['n_days']}일 중 {n_ifs}일({a:%m.%d}~{eff_end:%m.%d})은 ERA5가 아직 없어 IFS 분석장으로 채웠다(잠정).")
     kma = official_month(df, p, info)
     if kma:
         t, r = kma["tavg"], kma["precip"]

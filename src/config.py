@@ -8,8 +8,12 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get("KCA_DATA_DIR") or ROOT / "data")   # 원자료 (git 제외). 자동 갱신(GitHub Actions)은 큰 임시 디스크로 옮긴다
-OUT = ROOT / "outputs"          # 지수 시계열 등 작은 산출물 (커밋)
-REPORTS = ROOT / "reports"      # 그림, 보고서 (커밋)
+# 과거 기준일 계산(src.asof)은 최신 산출물을 덮어쓰지 않도록 산출물·중간 결과·그림 폴더를 환경변수로 따로 받는다
+_WORK = Path(os.environ["KCA_ASOF_DIR"]) if os.environ.get("KCA_ASOF_DIR") else None
+OUT = _WORK / "outputs" if _WORK else ROOT / "outputs"          # 지수 시계열 등 작은 산출물 (커밋)
+REPORTS = _WORK / "reports" if _WORK else ROOT / "reports"      # 그림, 보고서 (커밋)
+IS_ASOF = _WORK is not None
+DERIVED = _WORK / "derived" if _WORK else DATA / "derived"      # 지수 계산의 중간 결과
 
 # ---------------------------------------------------------------- 기간
 START_YEAR = 1979               # 과거 통계 시작
@@ -18,6 +22,8 @@ WB2_LAST_YEAR = 2022            # WeatherBench2 일평균을 쓰는 마지막 �
 ARCO_FIRST = "2023-01-01"       # 이후는 ARCO-ERA5 (0.25° → 1.5°)
 WB2_OVERLAP_END = "2023-01-09"  # 두 자료를 비교 검증하는 겹침 구간 끝
 WINDOW_DAYS = 30                # "최근 한 달"
+ASOF_KEEP = 400                 # 대시보드에 남겨 두는 기준일 수(가장 오래된 것부터 지운다. Pages 용량 1 GB 안쪽)
+SCHEM_DAYS = 90                 # 모식도가 되돌아보는 날 수
 N_CASE_WINTERS = 3              # 사례 겨울 수
 
 # ---------------------------------------------------------------- 자료 위치

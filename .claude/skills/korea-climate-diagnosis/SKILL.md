@@ -38,7 +38,7 @@ description: 한반도·동아시아 기후 이상(이상고온·한파·겨울�
 4. 인과 사슬을 문턱값으로 판정하고, 확인된 것과 아닌 것을 나눠 서술한다.
 5. 대시보드 자료(`site/data/*.json`)와 보고서, 필요하면 3D 모식도를 만든다.
 6. 검증: `node --check`, Playwright 렌더(콘솔 오류 0), 키 grep, 숫자 교차 확인.
-7. 커밋 → PR → **병합까지** → Pages 배포 확인(라이브 `meta.json`의 `data_end`).
+7. 커밋 → PR → **병합까지** → Pages 배포 확인(라이브 `data/index.json`의 `latest`).
 
 ## 보고 방식
 - 한국어로, 핵심 수치 먼저. 대시보드 주소는 전체 URL(`https://nalssi89.github.io/korea-climate-attribution/`, 사례는 `case/`, 3D는 `case/3d/`).

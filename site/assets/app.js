@@ -1,8 +1,9 @@
 // 대시보드: site/data/의 JSON만 읽어 그린다. 문장과 수치는 파이프라인이 계산한 값을 그대로 쓴다.
+// 기준일(그날까지의 자료로 본 결과)마다 data/asof/날짜/에 한 벌씩 있다. 목록은 data/index.json.
 "use strict";
 (() => {
 const $ = (id) => document.getElementById(id);
-const S = { meta: null, idx: null, ssw: null, coast: null, cache: {}, pid: null, kind: "last30",
+const S = { index: null, asof: null, trend: null, trendKind: "last7", meta: null, idx: null, ssw: null, coast: null, cache: {}, pid: null, kind: "last30",
   region: "korea", v: "t", nh: "z500", eaVar: "t2m", eaLayer: "obs" };
 const NH_ORDER = ["z500", "msl", "t850", "u250", "z10", "t10", "waf"];
 const NH_SHORT = { z500: "Z500", msl: "해면기압", t850: "T850", u250: "U250", z10: "Z10", t10: "T10", waf: "파동활동 플럭스" };
@@ -27,15 +28,70 @@ setTheme(document.documentElement.dataset.theme || "");
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => redraw());
 
 // ---------------------------------------------------------------- 상태 ↔ 주소
-const readHash = () => { const h = new URLSearchParams(location.hash.slice(1)); for (const k of ["pid", "region", "v", "nh"]) if (h.get(k)) S[k] = h.get(k); };
-const writeHash = () => { history.replaceState(null, "", "#" + new URLSearchParams({ pid: S.pid, region: S.region, v: S.v, nh: S.nh })); };
+const readHash = () => { const h = new URLSearchParams(location.hash.slice(1)); for (const k of ["asof", "pid", "region", "v", "nh"]) if (h.get(k)) S[k] = h.get(k); };
+// 최신 기준일은 주소에 적지 않는다: 저장한 주소를 나중에 열어도 그때의 최신이 나오게
+const writeHash = () => { history.replaceState(null, "", "#" + new URLSearchParams({ ...(S.asof === S.index.latest ? {} : { asof: S.asof }), pid: S.pid, region: S.region, v: S.v, nh: S.nh })); };
 
 const periodsOf = (kind) => S.meta.periods.filter((p) => p.kind === kind);
 const curPeriod = () => S.meta.periods.find((p) => p.pid === S.pid);
 
 async function loadPeriod(pid) {
-  if (!S.cache[pid]) S.cache[pid] = await getJSON(`data/periods/${pid}.json`);
-  return S.cache[pid];
+  const f = S.meta.periods.find((p) => p.pid === pid).file;
+  if (!S.cache[f]) S.cache[f] = await getJSON(`data/${f}`);
+  return S.cache[f];
+}
+
+// ---------------------------------------------------------------- 기준일
+const asofDates = () => Object.keys(S.index.dates).sort();
+// 목록에 없는 날을 고르면 그 앞의 가장 가까운 기준일(없으면 가장 이른 날)
+const nearestAsof = (d) => { const a = asofDates(); return a.filter((x) => x <= d).pop() || a[0]; };
+let asofSeq = 0;
+async function loadAsof(d) {
+  const seq = ++asofSeq, base = `data/asof/${d}/`;
+  const got = await Promise.all(["meta", "indices", "ssw"].map((n) => getJSON(`${base}${n}.json`)));
+  if (seq !== asofSeq) return false;            // 그사이 다른 기준일을 골랐다
+  [S.meta, S.idx, S.ssw] = got; S.asof = d;
+  document.dispatchEvent(new CustomEvent("asof", { detail: d }));   // 강제인자 영역(forcing.js)도 같은 기준일로
+  return true;
+}
+async function goAsof(d) {
+  d = nearestAsof(d);
+  if (d === S.asof) { renderAsof(); return; }
+  try { if (!(await loadAsof(d))) return; }
+  catch (e) { $("asofNote").textContent = `기준일 ${d} 자료를 불러오지 못했다: ${e.message}`; $("asofDate").value = S.asof; return; }
+  if (!curPeriod()) S.pid = (periodsOf(S.kind)[0] || S.meta.periods[0]).pid;      // 같은 기간이 없으면 같은 단위의 가장 최근 기간
+  S.kind = curPeriod().kind;
+  renderStatic(); await update(); renderSSW();
+}
+function renderAsof() {
+  const a = asofDates(), i = a.indexOf(S.asof), src = S.meta.source, inp = $("asofDate");
+  inp.min = a[0]; inp.max = a[a.length - 1]; inp.value = S.asof;
+  $("asofPrev").disabled = i <= 0; $("asofNext").disabled = i >= a.length - 1; $("asofLatest").disabled = S.asof === S.index.latest;
+  $("asofPrev").onclick = () => goAsof(a[i - 1]); $("asofNext").onclick = () => goAsof(a[i + 1]); $("asofLatest").onclick = () => goAsof(S.index.latest);
+  $("asofState").innerHTML = `<span class="pill">ERA5 ~${src.era5_end}</span>` +
+    (src.ifs_days ? `<span class="pill ifs">IFS 분석장 ${src.ifs_start} ~ ${src.ifs_end} (${src.ifs_days}일)</span>` : `<span class="pill">확정</span>`);
+  $("asofNote").textContent = (src.ifs_days ? "마지막 며칠은 IFS 분석장으로 채운 잠정 결과이고, ERA5가 나오면 다시 계산해 바꾼다. " : "") +
+    (S.asof === S.index.latest ? "" : `${S.asof}까지의 자료만으로 계산한 결과다(지금 확보한 자료로 계산했으므로 그날 게시한 화면과는 조금 다를 수 있다). `) +
+    `고를 수 있는 기준일 ${a[0]} ~ ${a[a.length - 1]}.`;
+}
+$("asofDate").onchange = (e) => { if (e.target.value) goAsof(e.target.value); };
+
+const FAC_COLOR = { trend: "var(--ink-3)", ural: "var(--s1)", pv: "var(--s4)", nino34: "var(--s2)", bk_ice: "var(--s3)" };
+function renderTrend() {
+  const T = S.trend; if (!T) return;
+  const tabs = $("trendTabs"); tabs.innerHTML = "";
+  for (const k of ["last7", "last30"]) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = KIND_LABEL[k]; b.className = k === S.trendKind ? "on" : "";
+    b.setAttribute("aria-pressed", k === S.trendKind); b.onclick = () => { S.trendKind = k; renderTrend(); }; tabs.appendChild(b);
+  }
+  const R = T[S.trendKind][`${S.region}_${S.v}`], unit = S.v === "t" ? "°C" : "mm/일";
+  const what = `${S.meta.regions.find((r) => r.key === S.region).name} ${S.v === "t" ? "기온" : "강수"}`;
+  $("trendWhat").textContent = `${what} · 기준일로 끝나는 ${KIND_LABEL[S.trendKind].replace("최근 ", "")} 평균 편차`;
+  const bands = T.ifs_from ? [{ start: T.ifs_from, end: T.dates[T.dates.length - 1], kind: "ifs" }] : [], marks = [{ date: S.asof, label: "" }];
+  V.lineChart($("trendObs"), { title: `${what} 편차 (${unit})`, unit, nd: 2, dates: T.dates, bands, marks,
+    series: [{ name: "관측", values: R.obs, color: "var(--ink)" }, { name: "회귀로 설명", values: R.pred, color: "var(--s1)", dash: "4 3" }] });
+  V.lineChart($("trendFac"), { title: `인자별 기여 (${unit})`, unit, nd: 2, dates: T.dates, bands, marks,
+    series: S.meta.factors.map((f) => ({ name: f.label.split("(")[0].trim(), values: R.f[f.key], color: FAC_COLOR[f.key] })) });
 }
 
 // ---------------------------------------------------------------- 그리기
@@ -54,7 +110,7 @@ function renderControls() {
   $("nextBtn").onclick = () => { S.pid = list[i - 1].pid; update(); };
   $("periodLabel").textContent = p.label;
   $("periodState").textContent = p.complete ? `${p.n_days}일 · 완결` : `진행 중 · ${p.full_days}일 중 ${p.n_days}일(${p.eff_end}까지)`;
-  $("schemLink").href = `schematic/?start=${p.start}&end=${p.eff_end}`;
+  $("schemLink").href = `schematic/?${S.asof === S.index.latest ? "" : `asof=${S.asof}&`}start=${p.start}&end=${p.eff_end}`;
 }
 
 function renderSummary(P) {
@@ -131,6 +187,7 @@ function renderEA(P) {
 function bandsFor(p) {
   const B = [];
   if (p) B.push({ start: p.start, end: p.eff_end, kind: "sel" });
+  const src = S.meta.source; if (src.ifs_days) B.push({ start: src.ifs_start, end: src.ifs_end, kind: "ifs" });
   for (const e of S.idx.events.ural_blocking) B.push({ start: e.onset, end: e.end, kind: "block" });
   return B;
 }
@@ -148,7 +205,7 @@ function renderSeries() {
     { title: "AO·NAO (σ)", series: [{ name: "AO", values: s("ao"), color: "var(--s1)" }, { name: "NAO", values: s("nao"), color: "var(--s2)" }], unit: "σ" },
     { title: "PNA·WP·EU·SCAND (σ)", series: [{ name: "PNA", values: s("pna"), color: "var(--s1)" }, { name: "WP", values: s("wp"), color: "var(--s2)" }, { name: "EU", values: s("eu"), color: "var(--s3)" }], unit: "σ" },
     { title: "Niño3.4 해수면온도 편차 (°C)", series: [{ name: "Niño3.4", values: s("nino34"), color: "var(--s1)" }], unit: "°C" },
-    { title: "기온 편차 (°C)", series: [{ name: "한반도 ERA5", values: s("korea_t"), color: "var(--s1)" }, ...(D.series.asos_t ? [{ name: "ASOS 전국", values: s("asos_t"), color: "var(--s2)" }] : []), { name: "동아시아", values: s("ea_t"), color: "var(--s3)" }], unit: "°C" },
+    { title: "기온 편차 (°C)", series: [{ name: "한반도 격자", values: s("korea_t"), color: "var(--s1)" }, ...(D.series.asos_t ? [{ name: "ASOS 전국", values: s("asos_t"), color: "var(--s2)" }] : []), { name: "동아시아", values: s("ea_t"), color: "var(--s3)" }], unit: "°C" },
     { title: "시베리아 고기압 편차 (hPa)", series: [{ name: "시베리아 고기압", values: s("siberian_high"), color: "var(--s1)" }], unit: "hPa" },
     { title: "동아시아 제트(U200) 편차 (m/s)", series: [{ name: "제트", values: s("ea_jet"), color: "var(--s1)" }], unit: "m/s" },
   ];
@@ -203,7 +260,8 @@ function renderSSW() {
 
 function renderStatic() {
   const M = S.meta;
-  $("dataEnd").textContent = `자료 끝 ${M.data_end} · 생성 ${M.generated}`;
+  $("dataEnd").textContent = `기준일 ${M.data_end} · 생성 ${M.generated}`;
+  const src = M.source, chk = M.ifs_check;
   const st = M.status || {};
   const stRows = Object.entries(st).map(([k, v]) => `<tr><td>${k}</td><td style="white-space:normal;text-align:left">${typeof v === "string" ? v : JSON.stringify(v)}</td></tr>`).join("");
   const tele = Object.entries(M.tele || {}).filter(([k]) => !k.startsWith("_")).map(([k, v]) => `${M.tele_label[k]}: 회전 EOF ${v.mode}, 맞춤 ${V.fmt(v.match, 2)}`).join(" · ");
@@ -215,34 +273,40 @@ function renderStatic() {
 <li>사건은 자료에서 탐지한다: 우랄블로킹(30~90°E 역전 지수 5일 이상), SSW(10 hPa 60°N 동풍 역전, Charlton-Polvani), 부 승온(극관 10 hPa 기온 7일 상승 ≥ 20 K 또는 극-60°N 기온 경도 역전), 소용돌이 분리/변위(10 hPa 가장자리 안쪽 조각 수).</li>
 <li>원격상관 패턴: AO는 해면기압 EOF1, 나머지는 11~3월 월평균 Z500 회전 EOF를 문헌 활동 중심과 맞춤 (${tele}).</li>
 <li>SSW의 지표 영향은 보통 발생 후 수 주~두 달에 나타난다. 발생 직후의 값은 지금까지 관측된 것이고, 과거 합성은 가능성의 범위일 뿐 예측이 아니다.</li></ul>
-<h3>실행 상태</h3><div class="tw"><table><tbody>${stRows}</tbody></table></div>`;
-  $("footer").innerHTML = `자료: ERA5 재분석(ECMWF/Copernicus Climate Change Service, 경로: WeatherBench2·Google ARCO-ERA5·ECMWF ARCO; 최근 약 3개월은 잠정 ERA5T) · ` +
+<h3>최신 날짜를 채우는 방법</h3>
+<ul class="sent"><li>ERA5는 약 5일 늦게 나온다. 그 뒤부터 어제까지는 ECMWF IFS 현업 분석장(공개 자료)을 같은 1.5° 격자 일평균으로 만들어 채운다. ERA5가 나온 날은 ERA5로 바꾸고, IFS가 들어갔던 기준일도 다시 계산해 '확정'으로 바꾼다.</li>
+${src.ifs_method ? `<li>${Object.entries(src.ifs_method).map(([k, v]) => `<b>${k}</b>: ${v}`).join("<br>")}</li>` : ""}
+${chk ? `<li>IFS와 ERA5가 모두 있는 ${chk.start} ~ ${chk.end}(${chk.n}일)의 격자 비교(IFS − ERA5): ${Object.values(chk.fields).map((f) => `${f.label} 평균 차 ${V.sgn(f.bias, 2)}, RMSE ${V.fmt(f.rmse, 2)} ${f.unit}`).join(" · ")}</li>` : ""}
+<li>해수면온도와 해빙은 IFS 구간에서 새 관측이 아니라 마지막 ERA5 편차를 이은 값이다. 강수는 0~6시간 예보라 다른 변수보다 차이가 크다.</li></ul>
+${stRows ? `<h3>실행 상태</h3><div class="tw"><table><tbody>${stRows}</tbody></table></div>` : ""}`;
+  $("footer").innerHTML = `자료: ERA5 재분석(ECMWF/Copernicus Climate Change Service, 경로: WeatherBench2·Google ARCO-ERA5·ECMWF ARCO; 최근 약 3개월은 잠정 ERA5T) · ECMWF IFS 공개 자료(CC BY 4.0) · ` +
     `기상청 ASOS 일자료(기상청 API 허브, 전국 평균 편차 등 집계값만 게시) · 해안선 Natural Earth. ` +
     `이 페이지는 파이프라인(<code>python -m src.run --end YYYY-MM-DD</code>)이 만든 값만 표시한다. <a href="https://github.com/nalssi89/korea-climate-attribution">저장소</a>`;
 }
 
 let drawing = null;
 async function update() {
-  writeHash(); renderControls();
+  writeHash(); renderAsof(); renderControls();
   const P = await loadPeriod(S.pid);
-  renderSummary(P); renderBars(P); renderNH(P); renderEA(P); renderSeries();
+  renderSummary(P); renderBars(P); renderNH(P); renderEA(P); renderSeries(); renderTrend();
   drawing = P;
 }
 function redraw() { if (!drawing) return; renderNH(drawing); renderEA(drawing); renderSSW(); }
 
-$("regionSel").onchange = (e) => { S.region = e.target.value; writeHash(); renderBars(drawing); };
-for (const b of $("varTabs").children) b.onclick = () => { S.v = b.dataset.v; for (const x of $("varTabs").children) x.className = x === b ? "on" : ""; writeHash(); renderBars(drawing); };
+$("regionSel").onchange = (e) => { S.region = e.target.value; writeHash(); renderBars(drawing); renderTrend(); };
+for (const b of $("varTabs").children) b.onclick = () => { S.v = b.dataset.v; for (const x of $("varTabs").children) x.className = x === b ? "on" : ""; writeHash(); renderBars(drawing); renderTrend(); };
 for (const b of $("eaVarTabs").children) b.onclick = () => { S.eaVar = b.dataset.v; renderEA(drawing); };
 $("eaLayerSel").onchange = (e) => { S.eaLayer = e.target.value; renderEA(drawing); };
 let rt = null; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(redraw, 200); });
 
 (async () => {
   try {
-    [S.meta, S.idx, S.ssw, S.coast] = await Promise.all(["meta", "indices", "ssw", "coast"].map((n) => getJSON(`data/${n}.json`)));
+    [S.index, S.coast, S.trend] = await Promise.all([getJSON("data/index.json"), getJSON("data/coast.json"), getJSON("data/trend.json").catch(() => null)]);
+    readHash();
+    await loadAsof(nearestAsof(S.asof || S.index.latest));
   } catch (e) {
     $("dataEnd").textContent = "자료를 불러오지 못했다: " + e.message; return;
   }
-  readHash();
   if (!S.meta.periods.find((p) => p.pid === S.pid)) S.pid = S.meta.periods.find((p) => p.kind === "last30").pid;
   S.kind = curPeriod().kind;
   for (const b of $("varTabs").children) b.className = b.dataset.v === S.v ? "on" : "";

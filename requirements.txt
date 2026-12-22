@@ -3,6 +3,7 @@ pandas
 xarray
 zarr
 gcsfs
+eccodes
 obstore
 h5py
 netCDF4

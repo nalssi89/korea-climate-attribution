@@ -180,10 +180,16 @@ ERA5와 KMA 관측으로 최근 한 달 북반구 전체의 기후인자를 찾�
 - **산출물**: `site/data/case/{case,maps,frames}.json`, `outputs/case_2026-12.json`, 그림 17~19, `reports/case_2026-12_winter_rain.html`.
 - 실행: `python -m src.episode --start 2026-12-01 --end 2026-12-10` (파이프라인 `python -m src.run`을 먼저 돌려 평년·지수가 있어야 한다).
 
-## 10단계: 주간 자동 갱신 (`src/daily.py`, `.github/workflows/daily-update.yml`)
+## 10단계: 자동 갱신 (`src/daily.py`, `.github/workflows/daily-update.yml`)
 
-- 매주 월요일 ERA5 완결일을 확인해 새 날짜가 있을 때만 전체 파이프라인을 돌리고, `outputs/`와 `site/data/`를 커밋·배포한다.
+- 매일 ERA5 완결일과 IFS 분석장의 끝을 확인해 새 자료가 있을 때만 전체 파이프라인을 돌리고, `site/data/`를 커밋·배포한다(`outputs/`는 월요일).
 - 끝 날짜를 Google ARCO 완결일로 고정해 CDS 하루 단위 보충(대기열이 길다)은 쓰지 않는다. CDS 요청은 월평균 1건뿐이다.
+
+## 11단계: IFS로 최신 날짜 채우기와 기준일 (`src/fetch/ifs.py`, `src/asof.py`)
+
+- ERA5가 끝난 뒤부터 어제까지는 IFS 공개 분석장으로 채우고, ERA5가 나오면 바꾼다. 공개 자료에 없는 항목(해수면온도, 해빙, 30 hPa)은
+  채운 방법을 화면에 밝힌다. 겹치는 날의 차이를 실행마다 검증한다.
+- 기준일마다 그날까지의 자료로 계산한 결과를 `site/data/asof/`에 남겨 대시보드와 모식도에서 고를 수 있게 한다.
 
 ## 한계
 
