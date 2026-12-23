@@ -81,6 +81,12 @@ def box_regrid(a: np.ndarray, wlat: np.ndarray, wlon: np.ndarray) -> np.ndarray:
 
 # ------------------------------------------------------------------ 영역 평균
 def lon_mask(lon: np.ndarray, west: float, east: float) -> np.ndarray:
+    """west에서 동쪽으로 east까지의 경도(날짜변경선·0°를 넘어도 된다). 폭이 360° 이상이면 온 경도다.
+
+    (0, 360)을 360으로 나눈 나머지로만 보면 0~0°가 되어 0° 한 줄만 남으므로 먼저 가린다.
+    """
+    if east - west >= 360:
+        return np.ones(np.shape(lon), dtype=bool)
     west, east = west % 360, east % 360
     return (lon >= west) & (lon <= east) if west <= east else (lon >= west) | (lon <= east)
 
