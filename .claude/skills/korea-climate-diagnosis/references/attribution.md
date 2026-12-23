@@ -32,3 +32,9 @@
 - 상층: 동쪽 기압능 +125 m(+2.6σ, 1위), ENSO와 r 0.17 → ENSO로 설명 안 됨.
 - 회귀: ENSO 기여 +16 mm(9.5~24.2) / 이상 +94 mm, CV R² 0.18. 경로 간접 +2.0. MJO 기여 0(진폭 0.89).
 - 우박: MUCAPE 1066~1325 J/kg, 500 hPa 기온 높음, 0°C 고도 3.6~4.2 km.
+
+## 강제인자 정의를 고쳤을 때
+
+- `src/common.lon_mask`는 폭 360° 이상을 온 경도로 본다. 예전에는 (0, 360)이 0° 한 줄이 되어 PDO에서 뺄 전구 평균이 틀렸다(NOAA ERSST PDO와의 월 상관 −0.07 → 0.94).
+- 새 지수는 NOAA 등 공개 지수와 월 상관으로 먼저 대조한다. PDO는 변동은 맞지만 2020년 뒤 평균이 NOAA보다 약 1 높으므로 위상(부호)을 말할 때 주의한다.
+- 최신은 `python -m src.run --skip-fetch --steps forcing,report`, 지난 기준일은 `python -m src.asof --forcing-only`로 다시 만든다.
