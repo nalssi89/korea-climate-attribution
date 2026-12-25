@@ -69,10 +69,13 @@ function renderMap() {
   }
   const M = F.maps[S.map]; if (!M) return;
   const G = V.decode(M), vmax = V.niceMax(G.a);
-  const boxes = Object.values(F.forcings).filter((f) => f.field === MAP_FIELD[S.map] || (S.map === "t2m" && f.field === "t2m")).map((f) => [Math.max(f.region[0], 15), f.region[1], f.region[2], f.region[3]]);
-  V.drawMap($("fcMap"), { grid: G, proj: V.polar(15, 120), vmax, coast: S.coast["110m"], boxes, marker: [36, 127.5] });
+  // 지도는 15°N부터라 그보다 남쪽에만 있는 영역(Niño3.4)은 그리지 않고 설명에 밝힌다
+  const LAT0 = 15, regs = Object.values(F.forcings).filter((f) => f.field === MAP_FIELD[S.map]);
+  const shown = regs.filter((f) => f.region[1] > LAT0), off = regs.filter((f) => f.region[1] <= LAT0);
+  const boxes = shown.map((f) => [Math.max(f.region[0], LAT0), f.region[1], f.region[2], f.region[3]]);
+  V.drawMap($("fcMap"), { grid: G, proj: V.polar(LAT0, 120), vmax, coast: S.coast["110m"], boxes, marker: [36, 127.5] });
   V.legend($("fcLegend"), vmax, M.unit);
-  $("fcMapNote").textContent = `${M.label} 편차 · ${M.period === "최근 30일" ? `최근 30일(${F.end}까지)` : M.period + " 월평균"} · 평년 1991~2020 · 점선: 지수 영역 · 회색: 해당 없음(바다/육지, 평년에도 얼음·눈이 없는 곳)`;
+  $("fcMapNote").textContent = `${M.label} 편차 · ${M.period === "최근 30일" ? `최근 30일(${F.end}까지)` : M.period + " 월평균"} · 평년 1991~2020 · 점선: 지수 영역(${shown.map((f) => f.label).join(", ")})${off.length ? ` · ${off.map((f) => f.label).join(", ")} 영역은 지도 밖(적도)` : ""} · 회색: 해당 없음(바다/육지, 평년에도 얼음·눈이 없는 곳)`;
   V.hover($("fcMap"), $("fcTip"), (lat, lon) => { const v = V.sample(G, lat, lon); return Number.isFinite(v) ? `${V.llText(lat, lon)}<br>${V.sgn(v, 2, " " + M.unit)}` : null; });
 }
 
