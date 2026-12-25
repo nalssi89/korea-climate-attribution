@@ -158,7 +158,11 @@ V.drawMap = (canvas, opt) => {
     ctx.strokeStyle = V.isDark() ? "rgba(255,255,255,.6)" : "rgba(25,25,25,.55)"; ctx.lineWidth = dpr; ctx.setLineDash([4 * dpr, 3 * dpr]);
     for (const [s, n, w, e] of opt.boxes) {
       ctx.beginPath();
-      const pts = [[s, w], [s, e], [n, e], [n, w], [s, w]];
+      // 극투영에서 위도선은 원호다. 꼭짓점만 직선으로 이으면 넓은 영역의 테두리가 북극을 가로지르므로 경도 2°마다 끊어 잇는다
+      const m = opt.proj.circle ? Math.max(1, Math.ceil((e - w) / 2)) : 1, pts = [];
+      for (let i = 0; i <= m; i++) pts.push([s, w + (e - w) * i / m]);
+      for (let i = m; i >= 0; i--) pts.push([n, w + (e - w) * i / m]);
+      pts.push([s, w]);
       pts.forEach(([la, lo], i) => { const [x, y] = P(la, lo); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
       ctx.stroke();
     }
