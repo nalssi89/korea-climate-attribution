@@ -137,7 +137,15 @@ V.drawMap = (canvas, opt) => {
   ctx.strokeStyle = V.isDark() ? "rgba(255,255,255,.18)" : "rgba(0,0,0,.14)"; ctx.lineWidth = dpr * 0.6;
   if (opt.proj.circle) {
     for (const la of [30, 60]) { ctx.beginPath(); for (let lo = 0; lo <= 360; lo += 3) { const [x, y] = P(la, lo); lo ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke(); }
-    for (let lo = 0; lo < 360; lo += 60) { ctx.beginPath(); const [a, b] = P(90, lo), [c, d] = P(15, lo); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke(); }
+    // 경선은 80°N까지만 긋는다(극점에서 만나는 선이 자료나 영역 테두리로 보이지 않게). 영역 테두리와 겹치는 구간도 비워 점선이 실선으로 보이지 않게 한다
+    for (let lo = 0; lo < 360; lo += 60) {
+      let seg = [[15, 80]];
+      for (const [s, n, w, e] of opt.boxes || []) {
+        if ((w - lo) % 360 !== 0 && (e - lo) % 360 !== 0) continue;
+        seg = seg.flatMap(([a, b]) => [[a, Math.min(b, s)], [Math.max(a, n), b]]).filter(([a, b]) => b > a);
+      }
+      for (const [a, b] of seg) { ctx.beginPath(); ctx.moveTo(...P(a, lo)); ctx.lineTo(...P(b, lo)); ctx.stroke(); }
+    }
   }
   // 해안선
   if (opt.coast) {

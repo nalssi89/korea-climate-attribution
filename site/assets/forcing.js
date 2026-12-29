@@ -75,7 +75,7 @@ function renderMap() {
   const boxes = shown.map((f) => [Math.max(f.region[0], LAT0), f.region[1], f.region[2], f.region[3]]);
   V.drawMap($("fcMap"), { grid: G, proj: V.polar(LAT0, 120), vmax, coast: S.coast["110m"], boxes, marker: [36, 127.5] });
   V.legend($("fcLegend"), vmax, M.unit);
-  $("fcMapNote").textContent = `${M.label} 편차 · ${M.period === "최근 30일" ? `최근 30일(${F.end}까지)` : M.period + " 월평균"} · 평년 1991~2020 · 점선: 지수 영역(${shown.map((f) => f.label).join(", ")})${off.length ? ` · ${off.map((f) => f.label).join(", ")} 영역은 지도 밖(적도)` : ""} · 회색: 해당 없음(바다/육지, 평년에도 얼음·눈이 없는 곳)`;
+  $("fcMapNote").textContent = `${M.label} 편차 · ${M.period === "최근 30일" ? `최근 30일(${F.end}까지)` : M.period + " 월평균"} · 평년 1991~2020 · 점선: 지수 영역(${shown.map((f) => f.label).join(", ")})${off.length ? ` · ${off.map((f) => f.label).join(", ")} 영역은 지도 밖(적도)` : ""} · 가는 회색 실선: 위도 30·60°N과 경도 60° 간격 · 회색 바탕: 해당 없음(바다/육지, 평년에도 얼음·눈이 없는 곳)`;
   V.hover($("fcMap"), $("fcTip"), (lat, lon) => { const v = V.sample(G, lat, lon); return Number.isFinite(v) ? `${V.llText(lat, lon)}<br>${V.sgn(v, 2, " " + M.unit)}` : null; });
 }
 
