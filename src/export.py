@@ -259,20 +259,14 @@ def day_files(t0: pd.Timestamp, end: pd.Timestamp) -> int:
     put("u250", daily("u250", anom=False).sel(**sl).isel(**s3), "m/s", 1.0, int8=True)
     put("v250", daily("v250", anom=False).sel(**sl).isel(**s3), "m/s", 1.0, int8=True)
     put("z500_anom", daily("z500").sel(**sl).isel(**s3), "m", 4.0, int8=True)
-    # 지상: 해면기압 편차, 해수면온도 편차, 해빙, 육지 2 m 기온 편차
+    # 지상: 해면기압 편차, 해빙, 2 m 기온 편차(육지·바다)
     put("msl_anom", daily("msl").sel(lat=slice(0, 90)).isel(**s45), "hPa", 0.4, int8=True)      # ±50 hPa
-    sst = daily("sst")
-    put("sst_anom", sst.sel(lat=slice(-30, 90)).isel(**s45), "°C", 0.1, int8=True)            # ±12.7 °C
     ci = daily("ci", anom=False)
     ci_clim = ci - daily("ci")
     put("ci", ci.sel(lat=slice(39, 90)).isel(**s3), "비율", 0.01)
     put("ci_clim", ci_clim.sel(lat=slice(39, 90)).isel(**s3), "비율", 0.01)
     t2 = daily("t2m")
-    if float(t2.lat.min()) < 10:       # 북반구 전체로 받은 경우: 바다(해빙 없는 곳)는 해수면온도로 보이므로 육지만 싣는다
-        sea = sst.notnull().reindex(lat=t2.lat, lon=t2.lon, method="nearest") & \
-            (ci.reindex(lat=t2.lat, lon=t2.lon, method="nearest").fillna(0) < 0.15)
-        t2 = t2.where(~sea)
-    else:
+    if float(t2.lat.min()) >= 10:      # 육지·바다 모두 2 m 기온을 싣는다(바다 표면 온도는 지표기온에서 본다)
         log.warning("t2m이 동아시아 영역만 있어 모식도 지상 기온도 그 영역만 그린다 (fetch에서 북반구로 받아야 함)")
     put("t2m_anom", t2.sel(lat=slice(0, 90)).isel(**s3), "°C", 0.2)
     # 눈덮임 비율(눈 깊이에서 만든 0~1, forcing.ensure_snowc): 모식도가 50% 경계선을 그린다. 눈이 있을 수 있는 위도만 싣는다

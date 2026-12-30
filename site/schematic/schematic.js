@@ -392,8 +392,8 @@ function drawMid(dark, ink, warm, cool) {
 // --- 지상·해양: 면은 고른 변수의 편차, 선은 해면기압 편차 등치선과 고·저기압 중심
 // 해빙·눈덮임·토양수분은 '줄면 빨강(따뜻한 쪽), 늘면 파랑'이 되게 부호를 뒤집어 칠한다.
 const SFC_VARS = {
-  t: { name: "기온 (육지 2 m 기온 + 해수면온도)", need: ["t2m_anom", "sst_anom"], range: "육지 ±8 °C · 바다 ±2.5 °C" },
-  skt: { name: "지표기온 (skin temperature)", need: ["skt_anom"], range: "±8 °C", vmax: 8 },
+  t: { name: "2 m 기온 (육지·바다)", need: ["t2m_anom"], range: "±8 °C", vmax: 8 },
+  skt: { name: "지표기온 (육지 표면·해수면)", need: ["skt_anom"], range: "±8 °C", vmax: 8 },
   ci: { name: "해빙 농도", need: ["ci", "ci_clim"], range: "±40 %p (줄면 빨강)", vmax: 0.4, flip: true },
   snow: { name: "눈덮임 비율", need: ["snowc", "snowc_clim"], range: "±60 %p (줄면 빨강)", vmax: 0.6, flip: true },
   swvl1: { name: "토양수분 (표층 0~7 cm)", need: ["swvl1_anom"], range: "±0.08 m³/m³ (마르면 빨강)", vmax: 0.08, flip: true },
@@ -405,13 +405,10 @@ let sfcVar = "t";
 const sfcOK = (k) => SFC_VARS[k].need.every(has);
 function sfcField(k) {
   if (k === "ci" || k === "snow") { const a = k === "ci" ? "ci" : "snowc"; return map2(fine(a), fine(a + "_clim"), (x, c) => x - c); }
-  return fine(k + "_anom");
+  return fine((k === "t" ? "t2m" : k) + "_anom");
 }
 function drawSfc(dark, ink, warm, cool) {
-  if (sfcVar === "t") {
-    if (has("sst_anom")) groups.sfc.add(shell(fine("sst_anom"), R.sfc + 0.001, divFn(2.5, 0.85, 0.12)));
-    if (has("t2m_anom")) groups.sfc.add(shell(fine("t2m_anom"), R.sfc + 0.002, divFn(8, 0.85, 0.1)));
-  } else if (sfcOK(sfcVar)) {
+  if (sfcOK(sfcVar)) {
     const s = SFC_VARS[sfcVar], fn = divFn(s.vmax, 0.88, 0.1, s.color);
     groups.sfc.add(shell(sfcField(sfcVar), R.sfc + 0.002, s.flip ? (v) => fn(-v) : fn));
   }
